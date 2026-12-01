@@ -1,0 +1,3077 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="离线双升">
+<meta name="theme-color" content="#0a2e20">
+<title>离线双升 · 80分拟真AI对战</title>
+<style>
+  :root {
+    --felt-center: #145a3e;
+    --felt-edge: #0a2e20;
+    --gold: #f5c542;
+    --gold-dim: #c99b2e;
+    --crimson: #d9363e;
+    --panel-bg: rgba(12, 26, 20, 0.9);
+    --panel-border: rgba(245, 197, 66, 0.28);
+    --card-w: 62px;
+    --card-h: 90px;
+    --card-overlap: 26px;
+    --play-card-w: 48px;
+    --play-card-h: 68px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: #0a2e20;
+    color: #f3f6f4;
+  }
+
+  #app {
+    position: relative;
+    width: 100%; height: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    background: radial-gradient(ellipse at 50% 44%, var(--felt-center) 0%, #0f442f 55%, var(--felt-edge) 100%);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  #app::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 16px 16px;
+    pointer-events: none;
+  }
+
+  /* Top HUD Bar */
+  .topbar {
+    position: relative; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 12px;
+    background: linear-gradient(180deg, rgba(6, 18, 13, 0.9), rgba(6, 18, 13, 0.48));
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    gap: 8px; flex-shrink: 0;
+  }
+  .brand-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .brand-title {
+    font-weight: 800; font-size: 15px; letter-spacing: 0.8px;
+    color: var(--gold); white-space: nowrap;
+  }
+  .level-badges { display: flex; align-items: center; gap: 5px; font-size: 12px; flex-wrap: wrap; }
+  .lvl-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    white-space: nowrap;
+  }
+  .lvl-pill.active-lvl {
+    background: rgba(245, 197, 66, 0.2);
+    border-color: var(--gold);
+    color: #ffe89e; font-weight: 700;
+  }
+  .lvl-pill.trump-pill {
+    background: rgba(245, 197, 66, 0.16);
+    border-color: rgba(245, 197, 66, 0.5);
+    color: #fff3c4; font-weight: 800;
+  }
+  .lvl-pill.score-pill {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #bae6fd; font-weight: 800;
+  }
+  .lvl-pill.score-pill.danger {
+    background: rgba(239, 68, 68, 0.25);
+    border-color: rgba(248, 113, 113, 0.7);
+    color: #fecaca;
+  }
+  .lvl-pill .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot-us { background: #38bdf8; }
+  .dot-opp { background: #f87171; }
+
+  .hud-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .icon-btn {
+    background: rgba(255,255,255,0.09);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: #eef5f0; border-radius: 8px;
+    padding: 5px 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.17); border-color: rgba(245,197,66,0.45); }
+  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn.active { background: rgba(245,197,66,0.22); border-color: var(--gold); color: #ffe89e; }
+  .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* Card Counter Popover */
+  .counter-bar {
+    position: absolute; top: 48px; left: 50%; transform: translateX(-50%);
+    z-index: 25; background: rgba(8, 22, 16, 0.95);
+    border: 1px solid var(--panel-border); border-radius: 10px;
+    padding: 6px 10px; display: none; gap: 6px; align-items: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    max-width: 96vw; overflow-x: auto;
+  }
+  .counter-bar.open { display: flex; }
+  .cnt-cell {
+    display: flex; flex-direction: column; align-items: center;
+    min-width: 34px; padding: 3px 5px; border-radius: 6px;
+    background: rgba(255,255,255,0.05); font-size: 11px;
+  }
+  .cnt-cell .rk { color: #9db8aa; font-weight: 700; font-size: 10px; white-space: nowrap; }
+  .cnt-cell .nm { color: #fff; font-weight: 800; font-size: 12px; margin-top: 1px; }
+  .cnt-cell.lvl-col { background: rgba(245,197,66,0.18); border: 1px solid rgba(245,197,66,0.45); }
+  .cnt-cell.lvl-col .rk { color: var(--gold); }
+  .cnt-cell.pts-col { background: rgba(56,189,248,0.15); border: 1px solid rgba(56,189,248,0.4); }
+  .cnt-cell.pts-col .rk { color: #7dd3fc; }
+  .cnt-cell.zero .nm { color: #4a6357; }
+
+  /* Main Table Area */
+  .table-stage {
+    position: relative; flex: 1;
+    display: grid;
+    grid-template-columns: 118px 1fr 118px;
+    grid-template-rows: 82px 1fr auto;
+    padding: 6px 10px 8px;
+    min-height: 0;
+  }
+
+  .seat {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; z-index: 5;
+  }
+  .seat-north { grid-column: 2; grid-row: 1; flex-direction: row; gap: 12px; align-items: flex-start; padding-top: 4px; }
+  .seat-west  { grid-column: 1; grid-row: 2; justify-content: center; align-items: flex-start; padding-left: 2px; }
+  .seat-east  { grid-column: 3; grid-row: 2; justify-content: center; align-items: flex-end; padding-right: 2px; }
+  .seat-south { grid-column: 1 / 4; grid-row: 3; justify-content: flex-end; align-items: center; position: relative; }
+
+  .avatar-card {
+    background: rgba(8, 22, 16, 0.82);
+    border: 1.5px solid rgba(255,255,255,0.14);
+    border-radius: 12px; padding: 7px 10px; min-width: 96px;
+    text-align: center; position: relative;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .avatar-card.turn-active {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px rgba(245,197,66,0.28), 0 0 18px rgba(245,197,66,0.35);
+  }
+  .avatar-card.team-us { border-left: 3px solid #38bdf8; }
+  .avatar-card.team-opp { border-left: 3px solid #f87171; }
+  .seat-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .skill-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; font-weight: 700; }
+  .sk-1 { background: rgba(148,163,184,0.22); color: #cbd5e1; }
+  .sk-2 { background: rgba(52,211,153,0.2); color: #6ee7b7; }
+  .sk-3 { background: rgba(96,165,250,0.22); color: #93c5fd; }
+  .sk-4 { background: rgba(245,197,66,0.24); color: #fde047; }
+
+  .card-count-badge {
+    margin-top: 4px; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; color: #b7d1c3;
+  }
+  .card-count-num {
+    font-size: 14px; font-weight: 800; color: #fff;
+    background: rgba(255,255,255,0.1); padding: 0 6px; border-radius: 5px;
+  }
+  .banker-badge {
+    position: absolute; top: -9px; right: -8px;
+    background: linear-gradient(135deg, #f5c542, #d97706);
+    color: #1c1305; font-size: 10px; font-weight: 900;
+    padding: 2px 7px; border-radius: 999px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    display: none;
+  }
+  .banker-badge.show { display: inline-block; }
+
+  /* AI Bubble */
+  .ai-bubble {
+    position: absolute;
+    background: rgba(255, 252, 240, 0.96);
+    color: #1a241f; font-size: 11px; font-weight: 700;
+    padding: 4px 9px; border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    white-space: nowrap; opacity: 0;
+    transform: translateY(4px) scale(0.95);
+    transition: opacity 0.2s, transform 0.2s;
+    pointer-events: none; z-index: 18;
+    max-width: 190px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ai-bubble.show { opacity: 1; transform: translateY(0) scale(1); }
+  .seat-north .ai-bubble { top: 64px; left: 50%; transform: translateX(-50%); }
+  .seat-west  .ai-bubble { top: -30px; left: 6px; }
+  .seat-east  .ai-bubble { top: -30px; right: 6px; }
+
+  /* Center Play Arena */
+  .center-arena {
+    grid-column: 2; grid-row: 2;
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 0;
+  }
+  .play-zone {
+    position: absolute; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+  }
+  .zone-north { top: 4px; left: 50%; transform: translateX(-50%); }
+  .zone-west  { left: 6px; top: 50%; transform: translateY(-50%); align-items: flex-start; }
+  .zone-east  { right: 6px; top: 50%; transform: translateY(-50%); align-items: flex-end; }
+  .zone-south { bottom: 6px; left: 50%; transform: translateX(-50%); }
+
+  .played-row { display: flex; align-items: center; }
+  .played-row .pcard {
+    width: var(--play-card-w); height: var(--play-card-h);
+    margin-left: -24px; border-radius: 6px; font-size: 12px;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.38);
+    animation: popCard 0.16s ease-out;
+  }
+  .played-row .pcard:first-child { margin-left: 0; }
+  @keyframes popCard {
+    from { transform: translateY(10px) scale(0.92); opacity: 0.45; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .play-type-tag {
+    margin-top: 3px; font-size: 10px; font-weight: 700;
+    color: #ffe89e; background: rgba(0,0,0,0.55);
+    padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+  }
+  .play-type-tag.ruff-tag {
+    background: linear-gradient(90deg, #dc2626, #ea580c);
+    color: #fff; box-shadow: 0 0 10px rgba(239,68,68,0.65);
+  }
+  .play-type-tag.win-tag {
+    background: linear-gradient(90deg, #eab308, #ca8a04);
+    color: #1c1202;
+  }
+
+  /* Center Trick Info Pill */
+  .center-info-box {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 8; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    opacity: 0.92;
+  }
+  .trick-meta-pill {
+    background: rgba(6, 18, 13, 0.72);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px; padding: 3px 11px;
+    font-size: 11px; font-weight: 700; color: #cde2d6;
+    white-space: nowrap;
+  }
+  .trick-meta-pill strong { color: var(--gold); }
+
+  /* Center Banner Toast */
+  .center-banner {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    z-index: 30;
+    background: linear-gradient(135deg, rgba(16, 36, 26, 0.96), rgba(28, 18, 8, 0.96));
+    border: 1.5px solid var(--gold); color: #fff3c4;
+    padding: 8px 20px; border-radius: 12px;
+    font-size: 15px; font-weight: 800; letter-spacing: 0.8px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.58);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.22s, transform 0.22s; text-align: center;
+    max-width: 90%;
+  }
+  .center-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* Bid Bar (during Dealing / Bidding) */
+  .bid-bar {
+    display: none; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: 6px; margin-bottom: 6px; padding: 6px 10px;
+    background: rgba(8, 22, 16, 0.9);
+    border: 1px solid rgba(245, 197, 66, 0.5);
+    border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    max-width: 96vw; z-index: 16;
+  }
+  .bid-bar.open { display: flex; }
+  .bid-title { font-size: 11.5px; font-weight: 800; color: #ffe89e; margin-right: 4px; }
+  .bid-opt {
+    border: 1px solid rgba(245,197,66,0.55);
+    background: linear-gradient(180deg, rgba(245,197,66,0.22), rgba(217,119,6,0.18));
+    color: #fff6d6; border-radius: 8px;
+    padding: 5px 11px; font-size: 12px; font-weight: 800;
+    cursor: pointer; transition: transform 0.1s, background 0.15s;
+  }
+  .bid-opt:hover { background: rgba(245,197,66,0.38); }
+  .bid-opt:active { transform: scale(0.95); }
+  .bid-opt.red-suit { color: #fecaca; border-color: rgba(248,113,113,0.65); }
+
+  /* Action Bar */
+  .action-bar {
+    display: flex; align-items: center; justify-content: center;
+    gap: 8px; margin-bottom: 6px; min-height: 36px;
+    flex-wrap: wrap; z-index: 15;
+  }
+  .btn {
+    border: none; border-radius: 9px; padding: 8px 16px;
+    font-size: 13px; font-weight: 800; letter-spacing: 0.4px;
+    cursor: pointer; transition: transform 0.1s, filter 0.15s, opacity 0.15s;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.95); }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  .btn-play {
+    background: linear-gradient(180deg, #f7d054, #d49617);
+    color: #1f1403; box-shadow: 0 4px 12px rgba(212,150,23,0.4);
+  }
+  .btn-play:hover:not(:disabled) { filter: brightness(1.06); }
+  .btn-pass {
+    background: rgba(255,255,255,0.14); color: #f0f5f2;
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+  .btn-hint {
+    background: linear-gradient(180deg, #38bdf8, #0284c7); color: #fff;
+  }
+  .btn-sub {
+    background: rgba(10, 26, 19, 0.76); color: #cbe2d5;
+    border: 1px solid rgba(255,255,255,0.16);
+    padding: 6px 11px; font-size: 12px; font-weight: 600;
+  }
+  .status-chip {
+    font-size: 12px; font-weight: 700; color: #ffe89e;
+    background: rgba(0,0,0,0.48); border: 1px solid rgba(245,197,66,0.35);
+    padding: 6px 14px; border-radius: 999px;
+  }
+
+  /* Hand Area */
+  .hand-wrapper {
+    width: 100%; display: flex; justify-content: flex-start; align-items: flex-end;
+    padding: 18px 8px 4px; min-height: 126px;
+    overflow-x: auto; overflow-y: visible;
+    -webkit-overflow-scrolling: touch; touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .hand-wrapper::-webkit-scrollbar { display: none; }
+  .hand-cards {
+    display: flex; align-items: flex-end; justify-content: flex-start;
+    margin: 0 auto; padding: 0 12px; flex-shrink: 0;
+    touch-action: none;
+  }
+  .suit-gap { width: 10px; flex-shrink: 0; }
+
+  /* Poker Card */
+  .pcard {
+    position: relative;
+    width: var(--card-w); height: var(--card-h);
+    background: linear-gradient(180deg, #ffffff 0%, #f5f5f2 100%);
+    border-radius: 8px; border: 1px solid #cfd4d1;
+    box-shadow: -2px 3px 10px rgba(0,0,0,0.36);
+    color: #181c20; flex-shrink: 0; cursor: pointer;
+    transition: transform 0.12s cubic-bezier(.2,.8,.2,1), box-shadow 0.12s, border-color 0.12s;
+    overflow: hidden;
+  }
+  .hand-cards .pcard { margin-left: calc(var(--card-overlap) - var(--card-w)); }
+  .hand-cards .pcard:first-child,
+  .hand-cards .suit-gap + .pcard { margin-left: 0; }
+  .hand-cards .pcard.selected {
+    transform: translateY(-18px);
+    border-color: var(--gold);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.48), 0 0 0 2px var(--gold);
+    z-index: 30;
+  }
+  .hand-cards .pcard.dimmed {
+    filter: brightness(0.76);
+  }
+  .pcard.red { color: #d62828; }
+  .pcard.joker-big {
+    background: linear-gradient(160deg, #fff9e6 0%, #ffe6e6 100%);
+    color: #c81e1e;
+  }
+  .pcard.joker-small {
+    background: linear-gradient(160deg, #f4f7fb 0%, #e4ebf5 100%);
+    color: #1e293b;
+  }
+  .pcard.is-trump {
+    border: 1.5px solid #d4a017;
+    background: linear-gradient(180deg, #fffef5 0%, #fff6d6 100%);
+  }
+  .pcard.is-level {
+    border: 2px solid #e11d48;
+    background: linear-gradient(160deg, #fff7ed 0%, #fde68a 100%);
+  }
+  .pcard.is-kitty-new {
+    box-shadow: 0 0 0 2px #38bdf8, -2px 3px 10px rgba(0,0,0,0.36);
+  }
+
+  .pcard-corner {
+    position: absolute; top: 4px; left: 5px;
+    display: flex; flex-direction: column; align-items: center; line-height: 1;
+  }
+  .pcard-rank { font-size: 16px; font-weight: 900; letter-spacing: -0.5px; }
+  .pcard-suit { font-size: 13px; margin-top: 1px; }
+  .played-row .pcard-rank { font-size: 13px; }
+  .played-row .pcard-suit { font-size: 11px; }
+
+  .pcard-center {
+    position: absolute; right: 6px; bottom: 5px;
+    font-size: 27px; opacity: 0.88; line-height: 1;
+  }
+  .played-row .pcard-center { font-size: 19px; right: 4px; bottom: 3px; }
+
+  .pcard-tag {
+    position: absolute; top: 36px; left: 4px;
+    font-size: 9px; font-weight: 900;
+    padding: 1px 3px; border-radius: 3px; line-height: 1.1;
+  }
+  .played-row .pcard-tag { top: 28px; left: 4px; font-size: 8px; }
+  .tag-trump { background: #f59e0b; color: #1c1202; }
+  .tag-lvl { background: #e11d48; color: #fff; }
+  .pcard-pts-dot {
+    position: absolute; top: 4px; right: 4px;
+    background: #0284c7; color: #fff;
+    font-size: 8.5px; font-weight: 900;
+    padding: 1px 3.5px; border-radius: 4px; line-height: 1.1;
+  }
+  .played-row .pcard-pts-dot { font-size: 7.5px; padding: 0.5px 2.5px; }
+
+  .joker-vert {
+    position: absolute; top: 5px; left: 5px;
+    writing-mode: vertical-rl; font-size: 11px; font-weight: 900; letter-spacing: 1px;
+  }
+  .played-row .joker-vert { font-size: 9px; }
+
+  .my-info-strip {
+    position: absolute; left: 12px; top: 2px;
+    display: flex; align-items: center; gap: 8px; z-index: 12;
+  }
+  .my-badge {
+    background: rgba(8, 22, 16, 0.84);
+    border: 1.5px solid rgba(56,189,248,0.55);
+    border-radius: 10px; padding: 4px 10px;
+    font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .my-badge.turn-active {
+    border-color: var(--gold);
+    box-shadow: 0 0 14px rgba(245,197,66,0.42);
+  }
+  .my-banker-pill {
+    background: linear-gradient(135deg, #f5c542, #d97706);
+    color: #1c1305; font-size: 10px; font-weight: 900;
+    padding: 1px 6px; border-radius: 999px; display: none;
+  }
+  .my-banker-pill.show { display: inline-block; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(4, 12, 9, 0.78); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: linear-gradient(180deg, #10261d 0%, #0b1b15 100%);
+    border: 1px solid var(--panel-border); border-radius: 16px;
+    width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
+    padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  .modal-title { font-size: 17px; font-weight: 800; color: var(--gold); }
+  .close-x {
+    background: rgba(255,255,255,0.1); border: none; color: #ddd;
+    width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
+    font-size: 15px; font-weight: 700;
+  }
+
+  .preset-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px;
+  }
+  .preset-btn {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+    color: #dcebe3; border-radius: 8px; padding: 7px 4px;
+    font-size: 11px; font-weight: 700; cursor: pointer; text-align: center;
+  }
+  .preset-btn:hover { border-color: var(--gold); background: rgba(245,197,66,0.12); }
+
+  .setting-group {
+    background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
+  }
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 6px 0; font-size: 13px;
+  }
+  .setting-row + .setting-row { border-top: 1px solid rgba(255,255,255,0.06); }
+  .setting-label { font-weight: 600; color: #e2efe8; }
+  .setting-sub { font-size: 11px; color: #8fb09e; margin-top: 2px; }
+
+  .seg-ctrl {
+    display: inline-flex; background: rgba(0,0,0,0.35);
+    border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .seg-opt {
+    border: none; background: transparent; color: #9db8aa;
+    padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .seg-opt.active { background: var(--gold); color: #1a1203; }
+
+  .toggle-switch {
+    position: relative; width: 40px; height: 22px;
+    background: rgba(255,255,255,0.16); border-radius: 999px;
+    cursor: pointer; border: none; transition: background 0.2s;
+  }
+  .toggle-switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; transition: transform 0.2s;
+  }
+  .toggle-switch.on { background: #10b981; }
+  .toggle-switch.on::after { transform: translateX(18px); }
+
+  .save-slot-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 7px 0; font-size: 12px;
+  }
+  .save-slot-row + .save-slot-row { border-top: 1px solid rgba(255,255,255,0.06); }
+  .save-slot-meta { min-width: 0; flex: 1; }
+  .save-slot-title { font-weight: 700; color: #eef5f0; }
+  .save-slot-desc { font-size: 11px; color: #8fb09e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .save-slot-btns { display: flex; gap: 5px; flex-shrink: 0; }
+  .mini-btn {
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.09);
+    color: #eef5f0; border-radius: 6px; padding: 4px 8px;
+    font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .mini-btn:hover:not(:disabled) { border-color: var(--gold); background: rgba(245,197,66,0.18); }
+  .mini-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .mini-btn.load-btn { background: rgba(16,185,129,0.22); border-color: rgba(16,185,129,0.5); color: #a7f3d0; }
+
+  .stats-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;
+  }
+  .stat-box {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px; padding: 6px; text-align: center;
+  }
+  .stat-num { font-size: 16px; font-weight: 900; color: var(--gold); }
+  .stat-lbl { font-size: 10px; color: #9db8aa; margin-top: 1px; }
+
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .result-box {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px; padding: 10px; text-align: center;
+  }
+  .kitty-reveal-box {
+    background: rgba(0,0,0,0.26); border: 1px solid rgba(245,197,66,0.28);
+    border-radius: 10px; padding: 10px; margin: 10px 0;
+  }
+  .kitty-cards-row {
+    display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 8px;
+  }
+  .kitty-cards-row .pcard {
+    width: 44px; height: 64px; margin-left: 0 !important; cursor: default;
+  }
+  .kitty-cards-row .pcard-rank { font-size: 13px; }
+  .kitty-cards-row .pcard-suit { font-size: 10px; }
+  .kitty-cards-row .pcard-center { font-size: 18px; }
+  .kitty-cards-row .pcard-tag { top: 27px; font-size: 7.5px; }
+
+  .last-trick-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0;
+  }
+  .last-trick-cell {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .last-trick-cell.winner-cell { border-color: var(--gold); background: rgba(245,197,66,0.1); }
+
+  .rule-list { font-size: 12.5px; line-height: 1.65; color: #cfe2d7; padding-left: 18px; margin: 6px 0; }
+  .rule-list li { margin-bottom: 5px; }
+  .rule-list strong { color: #ffe89e; }
+
+  /* Responsive: Mobile / Narrow Portrait */
+  @media (max-width: 720px) {
+    :root {
+      --card-w: 48px; --card-h: 70px; --card-overlap: 20px;
+      --play-card-w: 38px; --play-card-h: 54px;
+    }
+    .topbar { flex-wrap: wrap; padding: 5px 8px; gap: 4px 6px; }
+    .brand-group { gap: 5px; flex: 1 1 auto; }
+    .level-badges { gap: 4px; font-size: 11px; }
+    .lvl-pill { padding: 2px 6px; }
+    .hud-actions { gap: 4px; flex-wrap: nowrap; }
+    .table-stage {
+      grid-template-columns: 76px 1fr 76px;
+      grid-template-rows: 66px 1fr auto;
+      padding: 4px 4px 6px;
+    }
+    .avatar-card { min-width: 70px; padding: 4px 5px; border-radius: 9px; }
+    .seat-name { font-size: 10.5px; flex-wrap: wrap; gap: 2px; }
+    .card-count-badge { font-size: 10.5px; margin-top: 2px; }
+    .card-count-num { font-size: 12.5px; padding: 0 4px; }
+    .brand-title { font-size: 12.5px; }
+    .icon-btn { padding: 4px 6px; font-size: 10.5px; }
+    .action-bar { gap: 5px; margin-bottom: 4px; min-height: 30px; }
+    .btn { padding: 6px 10px; font-size: 11.5px; border-radius: 7px; }
+    .btn-sub { padding: 5px 8px; font-size: 11px; }
+    .hand-wrapper { min-height: 104px; padding: 14px 4px 4px; }
+    .pcard-rank { font-size: 14px; }
+    .pcard-suit { font-size: 11px; }
+    .pcard-center { font-size: 21px; }
+    .my-info-strip { position: static; margin-bottom: 3px; align-self: flex-start; padding-left: 6px; }
+    .my-badge { padding: 2px 8px; font-size: 11px; }
+  }
+
+  /* Responsive: iPhone Landscape */
+  @media (max-height: 500px) {
+    :root {
+      --card-w: 44px; --card-h: 62px; --card-overlap: 19px;
+      --play-card-w: 36px; --play-card-h: 50px;
+    }
+    .topbar { padding: 3px 10px; flex-wrap: nowrap; }
+    .brand-title { font-size: 12px; }
+    .lvl-pill { padding: 2px 6px; font-size: 11px; }
+    .icon-btn { padding: 3px 6px; font-size: 10.5px; }
+    .table-stage {
+      grid-template-columns: 88px 1fr 88px;
+      grid-template-rows: 48px 1fr auto;
+      padding: 2px 8px 4px;
+    }
+    .seat-north { padding-top: 0; }
+    .avatar-card { min-width: 78px; padding: 3px 6px; border-radius: 8px; }
+    .seat-name { font-size: 11px; }
+    .action-bar { gap: 5px; margin-bottom: 3px; min-height: 28px; }
+    .btn { padding: 4px 9px; font-size: 11px; }
+    .hand-wrapper { min-height: 86px; padding: 12px 6px 2px; }
+    .pcard-center { font-size: 18px; }
+    .my-info-strip { position: absolute; left: 8px; top: 0; }
+  }
+
+  html.in-hub #app {
+    padding-top: 0; padding-bottom: 0; padding-left: 0; padding-right: 0;
+  }
+  #handCards {
+    touch-action: none;
+  }
+  .portrait-tip {
+    display: none;
+    align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 10px;
+    background: rgba(245, 197, 66, 0.16);
+    border-bottom: 1px solid rgba(245, 197, 66, 0.35);
+    color: #ffe89e; font-size: 11px; font-weight: 700;
+    z-index: 35; flex-shrink: 0;
+  }
+  .portrait-tip button {
+    background: rgba(255,255,255,0.12); border: none; color: #ffe89e;
+    border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer;
+  }
+  @media (orientation: portrait) and (max-width: 560px) {
+    .portrait-tip:not(.dismissed) { display: flex; }
+  }
+  .btn-danger-confirm {
+    background: linear-gradient(180deg, #ef4444, #b91c1c) !important;
+    color: #fff !important;
+    border-color: rgba(254, 202, 202, 0.7) !important;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Top HUD -->
+  <header class="topbar">
+    <div class="brand-group">
+      <button class="icon-btn" id="btnBackHub" title="返回离线牌馆切换游戏" style="border-color:rgba(245,197,66,0.5);color:#ffe89e;padding:4px 8px;">⇄ 换游戏</button>
+      <div class="brand-title">♛ 离线双升 · 80分</div>
+      <div class="level-badges">
+        <span id="badgeUs" class="lvl-pill active-lvl"><span class="dot dot-us"></span>我方打 <strong id="lvlUsText">2</strong></span>
+        <span id="badgeOpp" class="lvl-pill"><span class="dot dot-opp"></span>敌方打 <strong id="lvlOppText">2</strong></span>
+        <span class="lvl-pill trump-pill" id="trumpPill">主: 待定</span>
+        <span class="lvl-pill score-pill" id="scorePill">闲家分: 0 / 80</span>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button class="icon-btn" id="btnUndo" title="悔牌（撤回上一手操作）" disabled>悔牌</button>
+      <button class="icon-btn" id="btnLastTrick" title="查看上一轮出牌" disabled>上轮</button>
+      <button class="icon-btn" id="btnKittyPeek" title="查看底牌（仅庄家可看）" disabled>底牌</button>
+      <button class="icon-btn" id="btnCounter" title="开关记牌器">记牌器</button>
+      <button class="icon-btn" id="btnSettings" title="设置、规则与存档管理">⚙ 设置</button>
+      <button class="icon-btn" id="btnSound" title="开关音效">🔊</button>
+    </div>
+  </header>
+
+  <div class="portrait-tip" id="portraitTip"><span>📱 建议横屏游玩，手牌与牌桌视野更佳</span><button type="button" id="btnDismissPortrait">知道了</button></div>
+
+  <!-- Card Counter Bar -->
+  <div class="counter-bar" id="counterBar"></div>
+
+  <!-- Table Stage -->
+  <main class="table-stage">
+    <!-- North: Partner (Seat 2) -->
+    <section class="seat seat-north">
+      <div class="avatar-card team-us" id="seatCard2">
+        <div class="seat-name">队友·北 <span class="skill-tag sk-3" id="skillTag2">老手</span></div>
+        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt2">0</span> 张</div>
+        <div class="banker-badge" id="bankerBadge2">庄家</div>
+      </div>
+      <div class="ai-bubble" id="bubble2"></div>
+    </section>
+
+    <!-- West: Opponent Left (Seat 3) -->
+    <section class="seat seat-west">
+      <div class="avatar-card team-opp" id="seatCard3">
+        <div class="seat-name">对手·西 <span class="skill-tag sk-3" id="skillTag3">老手</span></div>
+        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt3">0</span> 张</div>
+        <div class="banker-badge" id="bankerBadge3">庄家</div>
+      </div>
+      <div class="ai-bubble" id="bubble3"></div>
+    </section>
+
+    <!-- Center Play Arena -->
+    <section class="center-arena">
+      <div class="center-info-box" id="centerInfoBox">
+        <div class="trick-meta-pill" id="trickMetaPill">第 1 局 · 发牌亮主中</div>
+      </div>
+      <div class="play-zone zone-north" id="zone2"></div>
+      <div class="play-zone zone-west" id="zone3"></div>
+      <div class="play-zone zone-east" id="zone1"></div>
+      <div class="play-zone zone-south" id="zone0"></div>
+      <div class="center-banner" id="centerBanner"></div>
+    </section>
+
+    <!-- East: Opponent Right (Seat 1) -->
+    <section class="seat seat-east">
+      <div class="avatar-card team-opp" id="seatCard1">
+        <div class="seat-name">对手·东 <span class="skill-tag sk-3" id="skillTag1">老手</span></div>
+        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt1">0</span> 张</div>
+        <div class="banker-badge" id="bankerBadge1">庄家</div>
+      </div>
+      <div class="ai-bubble" id="bubble1"></div>
+    </section>
+
+    <!-- South: Player (Seat 0) -->
+    <section class="seat seat-south">
+      <div class="my-info-strip">
+        <div class="my-badge" id="seatCard0">
+          <span>你·南</span>
+          <span>剩 <strong id="cnt0">0</strong> 张</span>
+          <span class="my-banker-pill" id="bankerBadge0">庄家</span>
+        </div>
+      </div>
+
+      <div class="bid-bar" id="bidBar"></div>
+      <div class="action-bar" id="actionBar"></div>
+
+      <div class="hand-wrapper" id="handWrapper">
+        <div class="hand-cards" id="handCards"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Settings & Save Modal -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div class="modal-title">⚙ 设置、AI水平与存档</div>
+      <button class="close-x" id="closeSettings">✕</button>
+    </div>
+
+    <div class="stats-strip">
+      <div class="stat-box"><div class="stat-num" id="statWins">0</div><div class="stat-lbl">我方胜局</div></div>
+      <div class="stat-box"><div class="stat-num" id="statWinRate">--</div><div class="stat-lbl">胜率</div></div>
+      <div class="stat-box"><div class="stat-num" id="statKoudi">0</div><div class="stat-lbl">抠底成功</div></div>
+      <div class="stat-box"><div class="stat-num" id="statPassA">0</div><div class="stat-lbl">过 A 夺冠</div></div>
+    </div>
+
+    <div class="setting-group">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <span style="font-size:12px;font-weight:800;color:var(--gold);">💾 本地存档（实时自动保存进度）</span>
+        <span style="font-size:10.5px;color:#6ee7b7;">已开启自动存档</span>
+      </div>
+      <div id="saveSlotsContainer"></div>
+    </div>
+
+    <div style="font-size:12px;color:#9db8aa;margin-bottom:8px;">快速对局预设（实时生效）：</div>
+    <div class="preset-row">
+      <button class="preset-btn" data-preset="casual">休闲娱乐<br><span style="font-weight:400;opacity:.8">全员普通</span></button>
+      <button class="preset-btn" data-preset="balanced">标准实战<br><span style="font-weight:400;opacity:.8">全员老手</span></button>
+      <button class="preset-btn" data-preset="carry">带飞挑战<br><span style="font-weight:400;opacity:.8">新手队友vs大师</span></button>
+      <button class="preset-btn" data-preset="master">巅峰大师<br><span style="font-weight:400;opacity:.8">全员大师</span></button>
+    </div>
+
+    <div class="setting-group">
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" style="color:#7dd3fc;">队友 · 北（对家）</div>
+          <div class="setting-sub">影响给分配合、吊主与保底意识</div>
+        </div>
+        <div class="seg-ctrl" data-seat-skill="2">
+          <button class="seg-opt" data-val="1">新手</button>
+          <button class="seg-opt" data-val="2">普通</button>
+          <button class="seg-opt" data-val="3">老手</button>
+          <button class="seg-opt" data-val="4">大师</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" style="color:#fca5a5;">对手 · 西（上家）</div>
+          <div class="setting-sub">影响卡位毙牌、逃分与拖拉机判断</div>
+        </div>
+        <div class="seg-ctrl" data-seat-skill="3">
+          <button class="seg-opt" data-val="1">新手</button>
+          <button class="seg-opt" data-val="2">普通</button>
+          <button class="seg-opt" data-val="3">老手</button>
+          <button class="seg-opt" data-val="4">大师</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" style="color:#fca5a5;">对手 · 东（下家）</div>
+          <div class="setting-sub">影响抢分时机、清主与末轮抠底</div>
+        </div>
+        <div class="seg-ctrl" data-seat-skill="1">
+          <button class="seg-opt" data-val="1">新手</button>
+          <button class="seg-opt" data-val="2">普通</button>
+          <button class="seg-opt" data-val="3">老手</button>
+          <button class="seg-opt" data-val="4">大师</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-group">
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">AI 出牌节奏</div>
+          <div class="setting-sub">拟真思考与轮次停顿速度</div>
+        </div>
+        <div class="seg-ctrl" id="speedCtrl">
+          <button class="seg-opt" data-speed="slow">拟真</button>
+          <button class="seg-opt" data-speed="normal">适中</button>
+          <button class="seg-opt" data-speed="fast">极速</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">显示 AI 战术气泡</div>
+          <div class="setting-sub">展示“给对家上分”“毙牌抢分”“清主”等思路</div>
+        </div>
+        <button class="toggle-switch on" id="toggleBubbles"></button>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">必打 5 / 10 / K</div>
+          <div class="setting-sub">升级跨越 5、10 或 K 时强制停在该级打一局</div>
+        </div>
+        <button class="toggle-switch" id="toggleMustPlay510K"></button>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sub" id="btnRules" type="button">📖 查看规则</button>
+        <button class="btn btn-sub" id="btnNewMatch" type="button" title="重开整场升级赛（需二次确认）">重开整场</button>
+      </div>
+      <button class="btn btn-play" id="btnSaveClose" type="button">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- Round Result Modal -->
+<div class="modal-backdrop" id="resultModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div class="modal-title" id="resultTitle">本局结算</div>
+    </div>
+    <div id="resultSubtitle" style="font-size:13px;color:#cfe2d7;margin-bottom:8px;"></div>
+    <div class="result-grid">
+      <div class="result-box">
+        <div style="font-size:11px;color:#9db8aa;">桌面抓分</div>
+        <div style="font-size:20px;font-weight:900;margin-top:2px;color:#bae6fd;" id="resTablePts">0 分</div>
+      </div>
+      <div class="result-box">
+        <div style="font-size:11px;color:#9db8aa;">抠底加分</div>
+        <div style="font-size:20px;font-weight:900;margin-top:2px;color:var(--gold);" id="resKoudiPts">0 分</div>
+      </div>
+    </div>
+    <div class="kitty-reveal-box">
+      <div style="font-size:12px;font-weight:700;color:#ffe89e;display:flex;justify-content:space-between;">
+        <span>本局底牌（8 张）</span>
+        <span id="resKittyRawPts">底牌含 0 分</span>
+      </div>
+      <div class="kitty-cards-row" id="resKittyCards"></div>
+    </div>
+    <div class="result-grid">
+      <div class="result-box">
+        <div style="font-size:11px;color:#7dd3fc;">我方当前级别</div>
+        <div style="font-size:22px;font-weight:900;margin-top:2px;" id="resUsLvl">2</div>
+      </div>
+      <div class="result-box">
+        <div style="font-size:11px;color:#fca5a5;">敌方当前级别</div>
+        <div style="font-size:22px;font-weight:900;margin-top:2px;" id="resOppLvl">2</div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button class="btn btn-pass" id="btnResultNewMatch">重开新赛</button>
+      <button class="btn btn-play" id="btnNextRound">下一局</button>
+    </div>
+  </div>
+</div>
+
+<!-- Last Trick / Kitty Peek Modal -->
+<div class="modal-backdrop" id="inspectModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div class="modal-title" id="inspectTitle">上一轮出牌</div>
+      <button class="close-x" id="closeInspect">✕</button>
+    </div>
+    <div id="inspectBody"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+      <button class="btn btn-play" id="btnCloseInspectOk">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rules Modal -->
+<div class="modal-backdrop" id="rulesModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div class="modal-title">📖 双升 / 80分 规则速览</div>
+      <button class="close-x" id="closeRules">✕</button>
+    </div>
+    <ul class="rule-list">
+      <li><strong>牌数与分牌</strong>：两副牌共 108 张，每人 25 张，留 8 张<strong>底牌</strong>。<strong>5 = 5分、10 = 10分、K = 10分</strong>，全场共 200 分。</li>
+      <li><strong>亮主与反主</strong>：发牌及亮主阶段可用当前<strong>级牌</strong>亮主定主花色；同花色<strong>级牌对子</strong>可反单张，<strong>双小王 / 双大王</strong>可反成<strong>无主</strong>（大王对最大）。无人亮主则翻底牌定主。</li>
+      <li><strong>主牌大小</strong>：大王 &gt; 小王 &gt; 主级牌 &gt; 副级牌 &gt; 主花色 A..2（跳过级牌）。同大小牌<strong>先出为大</strong>。</li>
+      <li><strong>牌型与跟牌</strong>：支持<strong>单张、对子、拖拉机（两连对及以上）与甩牌</strong>。跟牌必须跟同门花色，有对必跟对、有拖拉机必跟拖拉机；无该花色时可垫牌或用同牌型主牌<strong>毙牌 / 超毙</strong>。</li>
+      <li><strong>甩牌校验</strong>：甩牌时若其他玩家同门有更大的单张/对子/拖拉机，则<strong>甩牌失败</strong>，强制只出被压制的最小牌型。</li>
+      <li><strong>80 分升级与抠底</strong>：闲家抓满 <strong>80 分</strong>上台坐庄（每多 40 分多升 1 级）；未满 80 分庄家连庄升级（0分大光升3级、5–35分小光升2级、40–75分升1级）。末轮闲家获胜可<strong>抠底</strong>（单张×2、对子×4、拖拉机×2^(对数+1)）。</li>
+    </ul>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+      <button class="btn btn-play" id="btnCloseRulesOk">知道了</button>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/sound.js"></script>
+<script src="../shared/shuangsheng-engine.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   * 1. CONSTANTS & HELPERS
+   * ========================================================================= */
+  const {
+    SUITS, SUIT_NAME, SUIT_SYM, RANK_LABELS,
+    cardPoints, sumPoints, getNonLevelRanks, getLogicalSuit, isTrumpCard,
+    getAdjIndex, getSuitDisplayOrder, sortHand, decomposeSameSuit,
+    patternLabel, matchStructure, validateLead, validateFollow,
+    evaluateTrickWinner, isPlayARuff, getAvailableBids,
+    computeKoudiMultiplier, computeNextLevel
+  } = window.ShuangshengEngine;
+  const Sound = window.CardHubSound;
+
+  const SKILL_NAMES = { 1: '新手', 2: '普通', 3: '老手', 4: '大师' };
+  const SEAT_NAMES = ['你·南', '对手·东', '队友·北', '对手·西'];
+
+  const SAVE_AUTO_KEY = 'shuangsheng_offline_autosave_v1';
+  const SAVE_SLOTS_KEY = 'shuangsheng_offline_slots_v1';
+  const PREFS_KEY = 'shuangsheng_offline_prefs_v1';
+  const STATS_KEY = 'shuangsheng_offline_stats_v1';
+
+  function nextSeat(s) { return (s + 1) % 4; }
+  function partnerOf(s) { return (s + 2) % 4; }
+  function teamOf(s) { return s % 2; } // 0: Us (S+N), 1: Opp (E+W)
+
+  function createDeck() {
+    const deck = [];
+    let id = 1;
+    for (let d = 0; d < 2; d++) {
+      for (const suit of SUITS) {
+        for (let r = 2; r <= 14; r++) deck.push({ id: id++, rank: r, suit });
+      }
+      deck.push({ id: id++, rank: 15, suit: 'J' });
+      deck.push({ id: id++, rank: 16, suit: 'J' });
+    }
+    return deck;
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  /* =========================================================================
+   * 5. SMART 4-TIER AI (Bidding, Burying, Leading, Following)
+   * ========================================================================= */
+  function aiChooseBid(seat, hand, levelRank, currentBid, skill, ctx = null) {
+    const bids = getAvailableBids(hand, seat, levelRank, currentBid);
+    if (!bids.length) return null;
+
+    const banker = ctx ? ctx.banker : -1;
+    const isRound1Grab = banker === -1;
+    const isBankerTeam = banker !== -1 && teamOf(seat) === teamOf(banker);
+
+    let best = null, bestScore = -999;
+    for (const b of bids) {
+      let score = 0;
+      if (b.suit === 'NT') {
+        const jokers = hand.filter(c => c.rank >= 15).length;
+        const lvls = hand.filter(c => c.rank === levelRank).length;
+        const aces = hand.filter(c => c.rank === 14).length;
+        const sidePairs = SUITS.reduce((acc, s) => {
+          const sc = hand.filter(c => c.suit === s && c.rank !== levelRank);
+          return acc + decomposeSameSuit(sc, levelRank, 'NT').totalPairs;
+        }, 0);
+        score = jokers * 4.2 + lvls * 2.5 + aces * 2.0 + sidePairs * 1.2 - 14.5;
+      } else {
+        const suitCnt = hand.filter(c => c.suit === b.suit && c.rank !== levelRank).length;
+        const highCnt = hand.filter(c => c.suit === b.suit && c.rank >= 12).length;
+        const lvls = hand.filter(c => c.rank === levelRank).length;
+        // Bonus if hand has a short side suit (<= 2 cards) great for voiding/ruffing
+        const shortSides = SUITS.filter(s => s !== b.suit && hand.filter(c => c.suit === s && c.rank !== levelRank).length <= 2).length;
+        score = suitCnt * 2.2 + highCnt * 1.2 + lvls * 1.5 + (b.strength === 2 ? 3.2 : 0) + (skill >= 3 ? shortSides * 1.1 : 0) - 9;
+      }
+      if (isRound1Grab && !currentBid) score += 2.2; // Round 1 grab banker advantage
+      else if (isBankerTeam && skill >= 3) score += 1.4; // Defend banker control
+      if (currentBid && teamOf(currentBid.seat) === teamOf(seat) && currentBid.seat !== seat) {
+        score -= 5.5;
+      }
+      if (skill === 1) score += (Math.random() - 0.3) * 4;
+      if (score > bestScore) { bestScore = score; best = b; }
+    }
+    if (best && bestScore >= 0) return best;
+    if (!currentBid && hand.length >= 20 && bids.length > 0) return bids[0];
+    return null;
+  }
+
+  function aiChooseKitty(hand, levelRank, trumpSuit, skill) {
+    const suitGroups = { S: [], H: [], C: [], D: [], TRUMP: [] };
+    for (const c of hand) suitGroups[getLogicalSuit(c, levelRank, trumpSuit)].push(c);
+
+    const trumpCount = suitGroups.TRUMP.length;
+    const strongTrumps = trumpCount >= 10;
+
+    // Analyze each side suit for holistic voiding & tractor protection
+    const tractorIds = new Set();
+    const pairIds = new Set();
+    const suitHasAce = {};
+    for (const s of SUITS) {
+      if (s === trumpSuit) continue;
+      const sc = suitGroups[s];
+      suitHasAce[s] = sc.some(c => c.rank === 14);
+      const dec = decomposeSameSuit(sc, levelRank, trumpSuit);
+      dec.tractors.forEach(t => t.cards.forEach(c => tractorIds.add(c.id)));
+      dec.pairs.forEach(p => p.cards.forEach(c => pairIds.add(c.id)));
+    }
+
+    // Holistic void plan for Veteran/Master: choose 1-2 short side suits to wipe out cleanly
+    const targetVoidSuits = new Set();
+    if (skill >= 2) {
+      const sideSuits = SUITS
+        .filter(s => s !== trumpSuit && suitGroups[s].length > 0 && suitGroups[s].length <= 6)
+        .map(s => {
+          const sc = suitGroups[s];
+          const pts = sumPoints(sc);
+          const hasA = suitHasAce[s];
+          const hasHighPair = sc.some(c => pairIds.has(c.id) && c.rank >= 12);
+          const hasTractor = sc.some(c => tractorIds.has(c.id));
+          // Lower cost = better suit to void completely
+          let cost = sc.length * 10 + (hasA ? 26 : 0) + (hasHighPair ? 22 : 0) + (hasTractor ? 30 : 0);
+          cost += strongTrumps ? pts * 0.4 : pts * 1.4;
+          return { suit: s, len: sc.length, cost };
+        })
+        .sort((a, b) => a.cost - b.cost);
+
+      let budget = 8;
+      for (const item of sideSuits) {
+        if (item.len <= budget && item.cost <= 68) {
+          targetVoidSuits.add(item.suit);
+          budget -= item.len;
+        }
+      }
+    }
+
+    const scored = hand.map(c => {
+      const ls = getLogicalSuit(c, levelRank, trumpSuit);
+      const adj = getAdjIndex(c, levelRank, trumpSuit);
+      const pts = cardPoints(c);
+      const isPair = pairIds.has(c.id);
+      const isTractor = tractorIds.has(c.id);
+      let buryScore = 0;
+
+      if (ls === 'TRUMP') {
+        buryScore -= 90 + adj * 4;
+      } else {
+        buryScore += 20 - adj * 2.1;
+        if (targetVoidSuits.has(ls)) {
+          buryScore += 42; // Whole-suit void commitment!
+        } else if (suitGroups[ls].length <= 4) {
+          buryScore += (5 - suitGroups[ls].length) * 5;
+        }
+        if (c.rank === 14 && !targetVoidSuits.has(ls)) buryScore -= 28;
+        if (isTractor) buryScore -= 36;
+        else if (isPair) buryScore -= (c.rank >= 11 ? 24 : 12);
+
+        if (pts > 0) {
+          // If voiding a suit with strong trumps, burying bare points avoids leaving exposed K/10!
+          if (skill >= 3 && targetVoidSuits.has(ls) && strongTrumps) {
+            buryScore -= pts * 0.35;
+          } else if (skill >= 3 && !suitHasAce[ls] && !isPair && strongTrumps && c.rank === 10) {
+            buryScore += 4; // Bury unprotected bare 10 when trumps can guard kitty
+          } else {
+            buryScore -= (skill >= 3 ? pts * 2.1 : pts * 0.8);
+          }
+        }
+      }
+      if (skill === 1) buryScore += (Math.random() - 0.5) * 18;
+      return { card: c, buryScore };
+    });
+
+    scored.sort((a, b) => b.buryScore - a.buryScore);
+    return scored.slice(0, 8).map(x => x.card);
+  }
+
+  // Track unseen cards & void suits for human-like tactical awareness
+  function getOutsideInfo(seat, state) {
+    const { hands, playedHistory, bottomCards, banker, levelRank, trumpSuit, voidSuits } = state;
+    const knownIds = new Set();
+    for (const c of playedHistory) knownIds.add(c.id);
+    for (const c of hands[seat]) knownIds.add(c.id);
+    // Banker remembers their own buried kitty
+    if (seat === banker) {
+      for (const c of bottomCards) knownIds.add(c.id);
+    }
+    const unseen = createDeck().filter(c => !knownIds.has(c.id));
+    const unseenBySuit = { S: [], H: [], C: [], D: [], TRUMP: [] };
+    for (const c of unseen) {
+      const ls = getLogicalSuit(c, levelRank, trumpSuit);
+      if (unseenBySuit[ls]) unseenBySuit[ls].push(c);
+    }
+    const outsideTrumps = unseenBySuit.TRUMP.length;
+
+    const myTeam = teamOf(seat);
+    const partner = partnerOf(seat);
+    const opps = [0, 1, 2, 3].filter(s => teamOf(s) !== myTeam);
+
+    function seatVoidIn(s, ls) {
+      return Array.isArray(voidSuits[s]) && voidSuits[s].includes(ls);
+    }
+    function oppVoidIn(ls) {
+      if (ls === 'TRUMP' || outsideTrumps === 0) return false;
+      return opps.some(o => seatVoidIn(o, ls) && !seatVoidIn(o, 'TRUMP'));
+    }
+    function partnerVoidIn(ls) {
+      if (ls === 'TRUMP' || outsideTrumps === 0) return false;
+      return seatVoidIn(partner, ls) && !seatVoidIn(partner, 'TRUMP');
+    }
+    function isTopSingle(adj, ls) {
+      return !unseenBySuit[ls].some(c => getAdjIndex(c, levelRank, trumpSuit) > adj);
+    }
+    function isTopPair(adj, ls) {
+      const byK = new Map();
+      for (const c of unseenBySuit[ls]) {
+        const k = `${c.suit}_${c.rank}`;
+        byK.set(k, (byK.get(k) || 0) + 1);
+      }
+      for (const [k, cnt] of byK.entries()) {
+        if (cnt === 2) {
+          const sample = unseenBySuit[ls].find(c => `${c.suit}_${c.rank}` === k);
+          if (getAdjIndex(sample, levelRank, trumpSuit) > adj) return false;
+        }
+      }
+      return true;
+    }
+    function isTopTractor(len, highAdj, ls) {
+      const d = decomposeSameSuit(unseenBySuit[ls], levelRank, trumpSuit);
+      return !d.tractors.some(t => t.len >= len && t.highAdj > highAdj);
+    }
+    return { unseenBySuit, outsideTrumps, seatVoidIn, oppVoidIn, partnerVoidIn, isTopSingle, isTopPair, isTopTractor };
+  }
+
+  // Build legal follow selection for AI or Hint
+  function buildLegalFollow(hand, leadPlay, trickPlays, seat, state, skill) {
+    const { levelRank, trumpSuit, banker } = state;
+    const N = leadPlay.cards.length;
+    const leadSuit = leadPlay.logicalSuit;
+    const leadDecomp = leadPlay.decomp;
+
+    const handSuit = sortHand(hand.filter(c => getLogicalSuit(c, levelRank, trumpSuit) === leadSuit), levelRank, trumpSuit);
+    const otherCards = hand.filter(c => getLogicalSuit(c, levelRank, trumpSuit) !== leadSuit);
+
+    // Current trick winner before our play
+    const curEval = evaluateTrickWinner(trickPlays, levelRank, trumpSuit);
+    const partnerWinning = teamOf(curEval.winnerSeat) === teamOf(seat);
+    const isLastToAct = trickPlays.length === 3;
+    const tablePts = trickPlays.reduce((acc, p) => acc + sumPoints(p.cards), 0);
+    const info = skill >= 2 ? getOutsideInfo(seat, state) : null;
+    const isFinalTrick = hand.length <= N;
+    const isEndgame = hand.length <= 5;
+    const isBankerTeam = teamOf(seat) === teamOf(banker);
+    const curPts = state.capturedPoints || 0;
+    const nearFlip80 = curPts >= 60 && curPts < 80;
+    const nearXiaoguang40 = isBankerTeam && curPts >= 25 && curPts < 40;
+    const protectDaguang = isBankerTeam && curPts === 0 && hand.length <= 12;
+    const scoreCritical = nearFlip80 || nearXiaoguang40 || (curPts >= 100 && curPts < 120);
+
+    // Only feed points when we are 4th seat OR partner's current winning card is unbeatable top & remaining opp not void
+    let safeToFeed = false;
+    if (partnerWinning) {
+      if (isLastToAct) {
+        safeToFeed = true;
+      } else if (info && skill >= 3) {
+        const winPlay = trickPlays[curEval.winIdx];
+        const winSuit = curEval.winIsRuff ? 'TRUMP' : leadSuit;
+        const winPower = matchStructure(winPlay.decomp, leadDecomp).primaryPower;
+        const topOk = leadDecomp.type === 'SINGLE'
+          ? info.isTopSingle(winPower, winSuit)
+          : (leadDecomp.type === 'PAIR' ? info.isTopPair(winPower, winSuit) : false);
+        const oppCanRuff = winSuit !== 'TRUMP' && info.oppVoidIn(winSuit);
+        if (topOk && !oppCanRuff) safeToFeed = true;
+      }
+    }
+
+    // Helper: pick k cards from a pool with strategy ('low_no_pts', 'feed_pts', 'high')
+    function pickFromPool(pool, k, mode) {
+      const sorted = pool.slice().sort((a, b) => {
+        const pa = cardPoints(a), pb = cardPoints(b);
+        const aa = getAdjIndex(a, levelRank, trumpSuit), ab = getAdjIndex(b, levelRank, trumpSuit);
+        const ta = isTrumpCard(a, levelRank, trumpSuit) ? 1 : 0;
+        const tb = isTrumpCard(b, levelRank, trumpSuit) ? 1 : 0;
+        if (mode === 'feed_pts') {
+          if (ta !== tb) return ta - tb; // Prefer feeding side-suit points
+          if (pa !== pb) return pb - pa; // Higher points first
+          return aa - ab; // Lower rank first
+        }
+        if (mode === 'high') {
+          if (ta !== tb) return tb - ta;
+          return ab - aa;
+        }
+        // 'low_no_pts'
+        if (ta !== tb) return ta - tb; // Don't waste trumps
+        if (pa !== pb) return pa - pb; // Avoid giving points
+        return aa - ab; // Lowest rank first
+      });
+      return sorted.slice(0, k);
+    }
+
+    // CASE A: Void or fewer than N cards in leadSuit
+    if (handSuit.length < N) {
+      const mustPlay = handSuit.slice();
+      const need = N - mustPlay.length;
+
+      // Consider ruffing if completely void of leadSuit and leadSuit !== 'TRUMP'
+      if (handSuit.length === 0 && leadSuit !== 'TRUMP') {
+        const trumps = hand.filter(c => isTrumpCard(c, levelRank, trumpSuit));
+        if (trumps.length >= N) {
+          const ruffCand = findBestRuff(trumps, leadPlay, trickPlays, levelRank, trumpSuit, curEval);
+          if (ruffCand) {
+            const maxRuffAdj = Math.max(...ruffCand.map(c => getAdjIndex(c, levelRank, trumpSuit)));
+            const isBigTrumpCost = maxRuffAdj >= 12; // 级牌 or 王
+            let shouldRuff = false;
+            if (!partnerWinning) {
+              if (isFinalTrick || isEndgame) shouldRuff = true; // Endgame: fight for kitty!
+              else if (tablePts >= 10) shouldRuff = true;
+              else if (skill >= 3 && (nearFlip80 || protectDaguang) && tablePts >= 5) shouldRuff = true;
+              else if (leadDecomp.type !== 'SINGLE') shouldRuff = !isBigTrumpCost || tablePts >= 5 || scoreCritical || skill <= 2;
+              else if (tablePts >= 5 && (isLastToAct || scoreCritical) && !isBigTrumpCost) shouldRuff = true;
+              else if (tablePts === 0 && !isBigTrumpCost && skill === 1 && Math.random() < 0.45) shouldRuff = true;
+            }
+            if (shouldRuff) {
+              let thought = '';
+              if (isFinalTrick || isEndgame) thought = isBankerTeam ? '毙牌保底！' : '毙牌冲抠底！';
+              else if (nearFlip80 && tablePts >= 5) thought = isBankerTeam ? '死守 80 分线！' : '抢分冲 80 上台！';
+              else if (curEval.winIsRuff) thought = '超毙拿下！';
+              else thought = tablePts >= 10 ? `毙牌收 ${tablePts} 分！` : '顺手毙了';
+              return { cards: ruffCand, thought };
+            }
+          }
+        }
+      }
+
+      // Otherwise discard/pad
+      const mode = safeToFeed ? 'feed_pts' : 'low_no_pts';
+      const pad = pickFromPool(otherCards, need, mode);
+      const fedPts = sumPoints(pad);
+      let thought = '';
+      if (partnerWinning && fedPts > 0) thought = `给队友送 ${fedPts} 分！`;
+      else if (!partnerWinning && otherCards.some(c => cardPoints(c) > 0) && fedPts === 0) thought = '垫小牌逃分';
+      return { cards: [...mustPlay, ...pad], thought };
+    }
+
+    // CASE B: Exactly N cards in leadSuit -> must play all of them
+    if (handSuit.length === N) {
+      return { cards: handSuit.slice(), thought: '' };
+    }
+
+    // CASE C: More than N cards in leadSuit -> follow suit with mandatory structure
+    const handDecomp = decomposeSameSuit(handSuit, levelRank, trumpSuit);
+
+    // Subcase C1: Single card
+    if (N === 1) {
+      // Find cards that beat current winner (if not ruffed)
+      const beaters = !curEval.winIsRuff
+        ? handSuit.filter(c => {
+            const testPlays = [...trickPlays, { seat, cards: [c], logicalSuit: leadSuit, decomp: decomposeSameSuit([c], levelRank, trumpSuit) }];
+            return evaluateTrickWinner(testPlays, levelRank, trumpSuit).winnerSeat === seat;
+          })
+        : [];
+
+      if (partnerWinning) {
+        if (safeToFeed) {
+          const ptsCards = handSuit.filter(c => cardPoints(c) > 0).sort((a, b) => cardPoints(b) - cardPoints(a) || getAdjIndex(a, levelRank, trumpSuit) - getAdjIndex(b, levelRank, trumpSuit));
+          if (ptsCards.length) return { cards: [ptsCards[0]], thought: `对家大了，上 ${cardPoints(ptsCards[0])} 分！` };
+        }
+        return { cards: pickFromPool(handSuit, 1, 'low_no_pts'), thought: isLastToAct ? '让队友拿' : '' };
+      }
+
+      if (beaters.length > 0) {
+        // Pick smallest beater (or biggest if last to act and table has points)
+        beaters.sort((a, b) => getAdjIndex(a, levelRank, trumpSuit) - getAdjIndex(b, levelRank, trumpSuit));
+        const chosen = (isLastToAct || tablePts >= 10 || skill >= 3) ? beaters[0] : beaters[beaters.length - 1];
+        if (isFinalTrick || isEndgame) {
+          // Endgame: use highest beater on final trick or when blocking lead
+          const pick = (hand.length <= 2 || !isLastToAct) ? beaters[beaters.length - 1] : beaters[0];
+          return { cards: [pick], thought: isBankerTeam ? '保底关键墩！' : '冲刺抠底！' };
+        }
+        if (skill >= 3 && nearFlip80 && tablePts >= 5) {
+          return { cards: [beaters[beaters.length - 1]], thought: isBankerTeam ? '死守 80 分线！' : '抢分上台！' };
+        }
+        if (tablePts === 0 && !isLastToAct && !scoreCritical && getAdjIndex(chosen, levelRank, trumpSuit) >= 13 && skill >= 3) {
+          return { cards: pickFromPool(handSuit, 1, 'low_no_pts'), thought: '暂留大牌' };
+        }
+        return { cards: [chosen], thought: tablePts >= 10 ? `压一手收分！` : '' };
+      }
+      return { cards: pickFromPool(handSuit, 1, 'low_no_pts'), thought: '' };
+    }
+
+    // Subcase C2: Pair
+    if (leadDecomp.type === 'PAIR') {
+      const allPairs = extractAllPairs(handDecomp);
+      if (allPairs.length > 0) {
+        // Check beating pairs
+        const beatPairs = !curEval.winIsRuff ? allPairs.filter(p => {
+          const tp = [...trickPlays, { seat, cards: p.cards, logicalSuit: leadSuit, decomp: decomposeSameSuit(p.cards, levelRank, trumpSuit) }];
+          return evaluateTrickWinner(tp, levelRank, trumpSuit).winnerSeat === seat;
+        }) : [];
+
+        if (partnerWinning) {
+          // Prefer point pair if last to act, else lowest pair
+          if (isLastToAct) {
+            const ptPair = allPairs.slice().sort((a, b) => sumPoints(b.cards) - sumPoints(a.cards) || a.adj - b.adj)[0];
+            if (sumPoints(ptPair.cards) > 0) return { cards: ptPair.cards, thought: `送对家 ${sumPoints(ptPair.cards)} 分！` };
+          }
+          const lowPair = allPairs.slice().sort((a, b) => sumPoints(a.cards) - sumPoints(b.cards) || a.adj - b.adj)[0];
+          return { cards: lowPair.cards, thought: '' };
+        }
+        if (beatPairs.length > 0) {
+          beatPairs.sort((a, b) => a.adj - b.adj);
+          return { cards: beatPairs[0].cards, thought: '大对压制！' };
+        }
+        const lowPair = allPairs.slice().sort((a, b) => sumPoints(a.cards) - sumPoints(b.cards) || a.adj - b.adj)[0];
+        return { cards: lowPair.cards, thought: '' };
+      }
+      // No pair in leadSuit -> pick 2 singles
+      const mode = partnerWinning && isLastToAct ? 'feed_pts' : 'low_no_pts';
+      return { cards: pickFromPool(handSuit, 2, mode), thought: '' };
+    }
+
+    // Subcase C3: Tractor or Throw -> construct legal follow matching tractors then pairs then singles
+    const chosenIds = new Set();
+    const chosen = [];
+    const takeCards = (arr) => {
+      for (const c of arr) {
+        if (!chosenIds.has(c.id)) { chosenIds.add(c.id); chosen.push(c); }
+      }
+    };
+
+    // Match required tractors
+    for (const lt of leadDecomp.tractors) {
+      const remPool = handSuit.filter(c => !chosenIds.has(c.id));
+      const remDecomp = decomposeSameSuit(remPool, levelRank, trumpSuit);
+      const candT = remDecomp.tractors.filter(t => t.len >= lt.len);
+      if (candT.length > 0) {
+        // If trying to win, pick smallest beating tractor; else pick lowest tractor
+        let picked = candT[candT.length - 1];
+        if (!partnerWinning && !curEval.winIsRuff) {
+          const beatT = candT.filter(t => t.highAdj > lt.highAdj).sort((a, b) => a.highAdj - b.highAdj);
+          if (beatT.length) picked = beatT[0];
+        }
+        takeCards(picked.cards.slice(0, lt.len * 2));
+      }
+    }
+
+    // Match remaining required pairs
+    const reqTotalPairs = Math.min(handDecomp.totalPairs, leadDecomp.totalPairs);
+    while (chosen.length + 2 <= N) {
+      const curDecomp = decomposeSameSuit(chosen, levelRank, trumpSuit);
+      if (curDecomp.totalPairs >= reqTotalPairs) break;
+      const remPool = handSuit.filter(c => !chosenIds.has(c.id));
+      const remPairs = extractAllPairs(decomposeSameSuit(remPool, levelRank, trumpSuit));
+      if (!remPairs.length) break;
+      remPairs.sort((a, b) => (partnerWinning ? sumPoints(b.cards) - sumPoints(a.cards) : sumPoints(a.cards) - sumPoints(b.cards)) || a.adj - b.adj);
+      takeCards(remPairs[0].cards);
+    }
+
+    // Fill remaining singles from leadSuit
+    if (chosen.length < N) {
+      const remPool = handSuit.filter(c => !chosenIds.has(c.id));
+      const mode = (partnerWinning && isLastToAct) ? 'feed_pts' : 'low_no_pts';
+      takeCards(pickFromPool(remPool, N - chosen.length, mode));
+    }
+
+    return { cards: chosen, thought: '' };
+  }
+
+  function extractAllPairs(decomp) {
+    const out = [];
+    for (const p of decomp.pairs) out.push(p);
+    for (const t of decomp.tractors) {
+      for (let i = 0; i < t.cards.length; i += 2) {
+        out.push({ adj: t.lowAdj + Math.floor(i / 2), cards: [t.cards[i], t.cards[i + 1]] });
+      }
+    }
+    return out;
+  }
+
+  function findBestRuff(trumps, leadPlay, trickPlays, levelRank, trumpSuit, curEval) {
+    const N = leadPlay.cards.length;
+    const leadDecomp = leadPlay.decomp;
+    const tDecomp = decomposeSameSuit(trumps, levelRank, trumpSuit);
+    if (!matchStructure(tDecomp, leadDecomp).ok) return null;
+
+    // Build smallest valid ruffing subset that beats curEval
+    const chosenIds = new Set();
+    const chosen = [];
+    const take = (arr) => { for (const c of arr) if (!chosenIds.has(c.id)) { chosenIds.add(c.id); chosen.push(c); } };
+
+    // 1. Tractors
+    for (const lt of leadDecomp.tractors) {
+      const rem = trumps.filter(c => !chosenIds.has(c.id));
+      const rd = decomposeSameSuit(rem, levelRank, trumpSuit);
+      const cands = rd.tractors.filter(t => t.len >= lt.len).sort((a, b) => a.highAdj - b.highAdj);
+      if (!cands.length) return null;
+      take(cands[0].cards.slice(0, lt.len * 2));
+    }
+    // 2. Pairs
+    const needPairs = leadDecomp.pairs.length;
+    for (let i = 0; i < needPairs; i++) {
+      const rem = trumps.filter(c => !chosenIds.has(c.id));
+      const rp = extractAllPairs(decomposeSameSuit(rem, levelRank, trumpSuit)).sort((a, b) => a.adj - b.adj);
+      if (!rp.length) return null;
+      take(rp[0].cards);
+    }
+    // 3. Singles (prefer lowest trumps)
+    if (chosen.length < N) {
+      const rem = trumps.filter(c => !chosenIds.has(c.id)).sort((a, b) => getAdjIndex(a, levelRank, trumpSuit) - getAdjIndex(b, levelRank, trumpSuit));
+      take(rem.slice(0, N - chosen.length));
+    }
+
+    if (chosen.length !== N) return null;
+    // Verify it actually beats current winner (important for over-ruffing!)
+    const testPlays = [...trickPlays, { seat: -1, cards: chosen, logicalSuit: 'TRUMP', decomp: decomposeSameSuit(chosen, levelRank, trumpSuit) }];
+    if (evaluateTrickWinner(testPlays, levelRank, trumpSuit).winnerSeat === -1) {
+      return chosen;
+    }
+
+    // If over-ruffing failed with lowest trump, try highest matching single/pair
+    if (N === 1) {
+      const sorted = trumps.slice().sort((a, b) => getAdjIndex(a, levelRank, trumpSuit) - getAdjIndex(b, levelRank, trumpSuit));
+      for (const c of sorted) {
+        const tp = [...trickPlays, { seat: -1, cards: [c], logicalSuit: 'TRUMP', decomp: decomposeSameSuit([c], levelRank, trumpSuit) }];
+        if (evaluateTrickWinner(tp, levelRank, trumpSuit).winnerSeat === -1) return [c];
+      }
+    } else if (leadDecomp.type === 'PAIR') {
+      const allP = extractAllPairs(tDecomp).sort((a, b) => a.adj - b.adj);
+      for (const p of allP) {
+        const tp = [...trickPlays, { seat: -1, cards: p.cards, logicalSuit: 'TRUMP', decomp: decomposeSameSuit(p.cards, levelRank, trumpSuit) }];
+        if (evaluateTrickWinner(tp, levelRank, trumpSuit).winnerSeat === -1) return p.cards;
+      }
+    }
+    return null;
+  }
+
+  function aiChooseLead(seat, state, skill) {
+    const { hands, levelRank, trumpSuit, banker } = state;
+    const hand = hands[seat];
+    const isBankerTeam = teamOf(seat) === teamOf(banker);
+    const info = skill >= 2 ? getOutsideInfo(seat, state) : null;
+    const isEndgame = hand.length <= 5;
+    const trumpsCleared = info && info.outsideTrumps === 0;
+    const curPts = state.capturedPoints || 0;
+    const nearFlip80 = curPts >= 60 && curPts < 80;
+    const protectDaguang = isBankerTeam && curPts === 0 && hand.length <= 12;
+    const myTrumps = hand.filter(c => isTrumpCard(c, levelRank, trumpSuit));
+    const sideTopCount = info ? SUITS.filter(s => s !== trumpSuit).reduce((acc, s) => {
+      const sc = hand.filter(c => getLogicalSuit(c, levelRank, trumpSuit) === s);
+      return acc + sc.filter(c => info.isTopSingle(getAdjIndex(c, levelRank, trumpSuit), s)).length;
+    }, 0) : 0;
+
+    // Group hand by logical suit
+    const groups = new Map();
+    for (const c of hand) {
+      const ls = getLogicalSuit(c, levelRank, trumpSuit);
+      if (!groups.has(ls)) groups.set(ls, []);
+      groups.get(ls).push(c);
+    }
+
+    const candidates = [];
+    for (const [ls, cards] of groups.entries()) {
+      const decomp = decomposeSameSuit(cards, levelRank, trumpSuit);
+      const isTrump = ls === 'TRUMP';
+      const oppVoid = info ? info.oppVoidIn(ls) : false;
+      const partnerVoid = info ? info.partnerVoidIn(ls) : false;
+
+      // Safe AI Throw (稳甩) for Veteran/Master when multiple components are 100% top & opponents not void
+      if (skill >= 3 && !oppVoid) {
+        const topComps = [];
+        for (const t of decomp.tractors) {
+          if (info.isTopTractor(t.len, t.highAdj, ls)) topComps.push(t.cards);
+        }
+        for (const p of decomp.pairs) {
+          if (info.isTopPair(p.adj, ls)) topComps.push(p.cards);
+        }
+        for (const s of decomp.singles) {
+          if (info.isTopSingle(s.adj, ls)) topComps.push(s.cards);
+        }
+        if (topComps.length >= 2) {
+          const throwCards = topComps.flat();
+          if (throwCards.length <= 6 && throwCards.length < hand.length) {
+            let tScore = 58 + throwCards.length * 4 + (trumpsCleared && !isTrump ? 18 : 0);
+            if (isEndgame && !isTrump && info.outsideTrumps > 0) tScore -= 20;
+            candidates.push({ cards: throwCards, score: tScore, thought: '稳甩一手！' });
+          }
+        }
+      }
+
+      // Tractors
+      for (const t of decomp.tractors) {
+        const isTop = info ? info.isTopTractor(t.len, t.highAdj, ls) : false;
+        let score = 44 + t.len * 14 + t.highAdj * 2 + (isTop ? 12 : 0);
+        if (isTrump && isBankerTeam && !trumpsCleared) score += 14;
+        if (!isTrump && oppVoid) score -= 42; // Don't walk tractor into opponent's ruff!
+        if (!isTrump && trumpsCleared && isTop) score += 20;
+        if (isEndgame && isTrump && !isBankerTeam && hand.length > t.cards.length) score -= 18; // Save trump tractor for final trick 抠底!
+        candidates.push({
+          cards: t.cards, score,
+          thought: isTrump ? '拉主拖拉机！' : (trumpsCleared ? '外主清光，拖拉机收割！' : '拖拉机出击！')
+        });
+      }
+
+      // Pairs
+      for (const p of decomp.pairs) {
+        const isTop = info ? info.isTopPair(p.adj, ls) : (!isTrump && p.adj === 11);
+        let score = 20 + p.adj * 2.0 + (isTop ? 18 : 0);
+        if (isTrump && isBankerTeam && !trumpsCleared && cards.length >= 6) score += 10;
+        if (isTrump && trumpsCleared) score -= 10; // No need to clear trumps anymore
+        if (!isTrump && oppVoid) score -= (sumPoints(p.cards) > 0 || isTop ? 40 : 22);
+        if (!isTrump && partnerVoid && !oppVoid) score += 18;
+        if (sumPoints(p.cards) > 0 && !isTop) score -= 14;
+        if (isEndgame && isTrump && !isBankerTeam && hand.length > 2) score -= 16; // Hold trump pair for Trick 25 抠底
+        candidates.push({
+          cards: p.cards, score,
+          thought: (!isTrump && partnerVoid && !oppVoid) ? '送对家毙对！' : (isTop && !isTrump ? '副牌顶天大对！' : (isTrump ? '吊主对' : ''))
+        });
+      }
+
+      // Singles
+      for (const s of decomp.singles) {
+        const c = s.cards[0];
+        const isTop = info ? info.isTopSingle(s.adj, ls) : (!isTrump && c.rank === 14);
+        let score = 10;
+        if (!isTrump) {
+          if (isTop && !oppVoid) {
+            score += 28 + (trumpsCleared ? 16 : 0);
+          } else if (oppVoid) {
+            // Opponent is void in this suit! Never lead high or point cards into them
+            score -= (cardPoints(c) > 0 ? 44 : (isTop ? 36 : 14));
+          } else if (partnerVoid) {
+            // Partner is void and opponents aren't -> feed partner to ruff!
+            score += (cardPoints(c) > 0 ? 28 : 20);
+          } else if (cardPoints(c) > 0) {
+            score -= 16; // Avoid leading bare 10/K/5
+          } else {
+            score += (12 - s.adj) * 0.8; // Safe low probe card
+          }
+        } else {
+          // Trump single
+          if (trumpsCleared) {
+            score -= 12; // Side top cards are better now
+          } else if (isEndgame) {
+            if (isBankerTeam && isTop) score += 34; // Keep lead to protect kitty
+            else if (!isBankerTeam && hand.length > 1 && s.adj >= 13) score -= 18; // Save big trump for final trick 抠底
+            else score += 14;
+          } else if (isBankerTeam && ((cards.length >= 7 && s.adj >= 13) || (skill >= 3 && sideTopCount >= 2 && cards.length >= 4 && s.adj >= 12))) {
+            score += (nearFlip80 || protectDaguang) ? 30 : 24; // Clear opponents' trumps to protect side Aces & score line
+          } else if (skill >= 3 && isBankerTeam && cards.length <= 4 && cardPoints(c) === 0 && s.adj <= 9 && info && info.outsideTrumps >= 6) {
+            score += 12; // Small trump bridge to hand control to stronger-trump partner
+          } else if (nearFlip80 && !isBankerTeam && isTop) {
+            score += 18; // Challengers press with top trump near 80 pts
+          } else {
+            score -= 4;
+          }
+        }
+        let thought = '';
+        if (!isTrump && partnerVoid && !oppVoid) thought = '送对家毙牌！';
+        else if (!isTrump && isTop && !oppVoid) thought = trumpsCleared ? '外主清光，收副牌！' : '副牌顶天先收';
+        else if (isTrump && !trumpsCleared && isEndgame && isBankerTeam && isTop) thought = '大主保底！';
+        else if (isTrump && !trumpsCleared && s.adj >= 12) thought = nearFlip80 ? '清主守 80 分！' : '清主护副牌！';
+        else if (isTrump && !trumpsCleared && isBankerTeam && cards.length <= 4 && s.adj <= 9) thought = '出小主过桥';
+        candidates.push({ cards: [c], score, thought });
+      }
+    }
+
+    // Add slight skill-based noise (zero for Master)
+    for (const cand of candidates) {
+      if (skill === 1) cand.score += (Math.random() - 0.5) * 32;
+      else if (skill === 2) cand.score += (Math.random() - 0.5) * 12;
+      else if (skill === 3) cand.score += (Math.random() - 0.5) * 3;
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0] || { cards: [hand[0]], thought: '' };
+  }
+
+  /* =========================================================================
+   * 6. GAME STATE, PERSISTENCE & STATS
+   * ========================================================================= */
+  const state = {
+    ourLevel: 2,
+    oppLevel: 2,
+    roundNum: 1,
+    banker: -1, // 0..3 (-1 on round 1 before bidding settles)
+    levelRank: 2,
+    trumpSuit: null, // 'S'|'H'|'C'|'D'|'NT'|null
+    currentBid: null, // { seat, suit, strength, cards }
+    phase: 'DEALING', // DEALING | BIDDING | BURYING | PLAYING | ROUND_END
+    deck: [],
+    dealIdx: 0,
+    hands: [[], [], [], []],
+    bottomCards: [],
+    kittyNewIds: [],
+    selectedIds: new Set(),
+    turn: 0,
+    trickNum: 1,
+    trickPlays: [], // [{ seat, cards, logicalSuit, decomp, isRuff }]
+    lastTrick: null, // { plays, winnerSeat, points }
+    capturedPoints: 0,
+    playedHistory: [], // all cards played so far this round (for counter)
+    voidSuits: [[], [], [], []], // known void suits per seat
+    skills: { 1: 3, 2: 3, 3: 3 },
+    speed: 'normal',
+    showBubbles: true,
+    mustPlay510K: false,
+    matchWon: false,
+    pendingTrickAdvance: null,
+    showCounter: false,
+    timers: []
+  };
+
+  let stats = { wins: 0, rounds: 0, koudi: 0, passA: 0 };
+
+  function loadPrefsAndStats() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      if (p) {
+        if (p.skills) state.skills = { ...state.skills, ...p.skills };
+        if (p.speed) state.speed = p.speed;
+        if (typeof p.showBubbles === 'boolean') state.showBubbles = p.showBubbles;
+        if (typeof p.mustPlay510K === 'boolean') state.mustPlay510K = p.mustPlay510K;
+      }
+      const st = JSON.parse(localStorage.getItem(STATS_KEY) || 'null');
+      if (st) stats = { ...stats, ...st };
+    } catch (e) {}
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        skills: state.skills, speed: state.speed, showBubbles: state.showBubbles, mustPlay510K: state.mustPlay510K
+      }));
+    } catch (e) {}
+  }
+
+  function saveStats() {
+    try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (e) {}
+    renderStats();
+  }
+
+  let isHubPaused = false;
+  let pausedTimers = [];
+  let undoStack = [];
+
+  function updateUndoButton() {
+    const btn = document.getElementById('btnUndo');
+    if (!btn) return;
+    const canUndo = undoStack.length > 0 && (state.phase === 'PLAYING' || state.phase === 'BURYING');
+    btn.disabled = !canUndo;
+  }
+
+  function pushUndoSnapshot() {
+    try {
+      undoStack.push(JSON.parse(JSON.stringify(makeSnapshot())));
+      if (undoStack.length > 5) undoStack.shift();
+      updateUndoButton();
+    } catch (e) {}
+  }
+
+  function performUndo() {
+    if (!undoStack.length) return;
+    const snap = undoStack.pop();
+    restoreGameState(snap, '', true);
+    autoSaveGame();
+    showBanner('已悔牌，回到你的回合', 1400);
+    updateUndoButton();
+  }
+
+  function clearTimers() {
+    while (state.timers.length) {
+      const entry = state.timers.pop();
+      clearTimeout(entry && typeof entry === 'object' ? entry.id : entry);
+    }
+    pausedTimers = [];
+  }
+
+  function pauseAllTimers() {
+    isHubPaused = true;
+    while (state.timers.length) {
+      const entry = state.timers.pop();
+      if (entry && typeof entry === 'object') {
+        clearTimeout(entry.id);
+        pausedTimers.push({ fn: entry.fn, ms: Math.min(entry.ms, 450) });
+      } else {
+        clearTimeout(entry);
+      }
+    }
+  }
+
+  function resumeAllTimers() {
+    isHubPaused = false;
+    const q = pausedTimers.slice();
+    pausedTimers = [];
+    q.forEach(item => scheduleTimer(item.fn, item.ms));
+  }
+
+  function scheduleTimer(fn, ms) {
+    if (isHubPaused) {
+      pausedTimers.push({ fn, ms: Math.min(ms, 450) });
+      return null;
+    }
+    const entry = { id: null, fn, ms };
+    entry.id = setTimeout(() => {
+      state.timers = state.timers.filter(x => x !== entry);
+      if (isHubPaused) {
+        pausedTimers.push({ fn, ms: 200 });
+        return;
+      }
+      fn();
+    }, ms);
+    state.timers.push(entry);
+    return entry.id;
+  }
+
+  function getDelay(base) {
+    if (state.speed === 'fast') return Math.round(base * 0.48);
+    if (state.speed === 'slow') return Math.round(base * 1.45);
+    return base;
+  }
+
+  function makeSnapshot() {
+    const advancing = state.phase === 'PLAYING' && state.trickPlays.length === 4 && state.pendingTrickAdvance && !state.pendingTrickAdvance.isLastTrick;
+    return {
+      v: 2,
+      savedAt: Date.now(),
+      ourLevel: state.ourLevel,
+      oppLevel: state.oppLevel,
+      roundNum: state.roundNum,
+      banker: state.banker,
+      levelRank: state.levelRank,
+      trumpSuit: state.trumpSuit,
+      currentBid: state.currentBid,
+      matchWon: state.matchWon,
+      phase: state.phase,
+      hands: state.hands,
+      bottomCards: state.bottomCards,
+      turn: advancing ? state.pendingTrickAdvance.winner : state.turn,
+      trickNum: advancing ? state.trickNum + 1 : state.trickNum,
+      trickPlays: advancing ? [] : state.trickPlays,
+      lastTrick: state.lastTrick,
+      capturedPoints: state.capturedPoints,
+      playedHistory: state.playedHistory,
+      voidSuits: state.voidSuits
+    };
+  }
+
+  function autoSaveGame() {
+    if (state.phase === 'DEALING') return;
+    try {
+      localStorage.setItem(SAVE_AUTO_KEY, JSON.stringify(makeSnapshot()));
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'GAME_SAVED', game: 'shuangsheng' }, '*');
+      }
+    } catch (e) {}
+  }
+
+  function restoreGameState(snap, label, fromUndo = false) {
+    if (!snap || !Array.isArray(snap.hands) || snap.hands.length !== 4) return false;
+    clearTimers();
+    state.pendingTrickAdvance = null;
+    if (!fromUndo) undoStack = [];
+    state.ourLevel = snap.ourLevel || 2;
+    state.oppLevel = snap.oppLevel || 2;
+    state.roundNum = snap.roundNum || 1;
+    state.banker = typeof snap.banker === 'number' ? snap.banker : 0;
+    state.levelRank = snap.levelRank || 2;
+    state.trumpSuit = snap.trumpSuit !== undefined ? snap.trumpSuit : null;
+    state.currentBid = snap.currentBid || null;
+    state.matchWon = !!snap.matchWon;
+    state.phase = snap.phase === 'DEALING' ? 'BIDDING' : (snap.phase || 'PLAYING');
+    state.hands = snap.hands;
+    state.bottomCards = snap.bottomCards || [];
+    state.kittyNewIds = [];
+    state.selectedIds.clear();
+    state.turn = snap.turn || 0;
+    state.trickNum = snap.trickNum || 1;
+    state.trickPlays = snap.trickPlays || [];
+    state.lastTrick = snap.lastTrick || null;
+    state.capturedPoints = snap.capturedPoints || 0;
+    state.playedHistory = snap.playedHistory || [];
+    state.voidSuits = Array.isArray(snap.voidSuits) && snap.voidSuits.length === 4 ? snap.voidSuits : [[], [], [], []];
+
+    // Defensive recovery if an older save froze right after 4 cards of a trick were played
+    if (state.phase === 'PLAYING' && state.trickPlays.length === 4) {
+      const evalRes = evaluateTrickWinner(state.trickPlays, state.levelRank, state.trumpSuit);
+      if (state.hands[0].length === 0) {
+        finishRound(evalRes.winnerSeat, state.trickPlays[evalRes.winIdx], state.trickPlays[0]);
+        return true;
+      }
+      state.trickNum++;
+      state.trickPlays = [];
+      state.turn = evalRes.winnerSeat;
+    }
+
+    for (let s = 0; s < 4; s++) {
+      state.hands[s] = sortHand(state.hands[s], state.levelRank, state.trumpSuit);
+    }
+
+    document.getElementById('resultModal').classList.remove('open');
+    renderAll();
+    if (label) showBanner(`已恢复${label} · 第 ${state.roundNum} 局`);
+
+    if (state.phase === 'PLAYING' && state.turn !== 0) {
+      scheduleNextTurn();
+    } else if (state.phase === 'BURYING' && state.banker !== 0) {
+      runAIBury();
+    } else if (state.phase === 'ROUND_END') {
+      if (state.matchWon) {
+        startNewMatch();
+      } else {
+        state.roundNum++;
+        startRound();
+      }
+    }
+    return true;
+  }
+
+  /* =========================================================================
+   * 7. RENDERING & UI HELPERS
+   * ========================================================================= */
+  let bannerTimer = null;
+  function showBanner(text, dur = 1700) {
+    const el = document.getElementById('centerBanner');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => el.classList.remove('show'), dur);
+  }
+
+  const bubbleTimers = {};
+  function showBubble(seat, text) {
+    if (!state.showBubbles || !text || seat === 0) return;
+    const el = document.getElementById(`bubble${seat}`);
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(bubbleTimers[seat]);
+    bubbleTimers[seat] = setTimeout(() => el.classList.remove('show'), 2100);
+  }
+
+  function createCardEl(card, opts = {}) {
+    const el = document.createElement('div');
+    const isRed = card.suit === 'H' || card.suit === 'D';
+    const isTrump = state.trumpSuit ? isTrumpCard(card, state.levelRank, state.trumpSuit) : (card.rank >= 15 || card.rank === state.levelRank);
+    const isLvl = card.rank === state.levelRank;
+    const pts = cardPoints(card);
+
+    let cls = 'pcard';
+    if (card.rank === 16) cls += ' joker-big';
+    else if (card.rank === 15) cls += ' joker-small';
+    else if (isRed) cls += ' red';
+    if (isLvl) cls += ' is-level';
+    else if (isTrump && card.rank < 15) cls += ' is-trump';
+    if (opts.selected) cls += ' selected';
+    if (opts.dimmed) cls += ' dimmed';
+    if (opts.isNewKitty) cls += ' is-kitty-new';
+
+    el.className = cls;
+    el.dataset.id = String(card.id);
+
+    if (card.rank >= 15) {
+      el.innerHTML = `
+        <div class="joker-vert">${card.rank === 16 ? '大王' : '小王'}</div>
+        <div class="pcard-center">${card.rank === 16 ? '♛' : '♕'}</div>
+      `;
+    } else {
+      const tagHtml = isLvl
+        ? `<div class="pcard-tag tag-lvl">级</div>`
+        : (isTrump ? `<div class="pcard-tag tag-trump">主</div>` : '');
+      const ptsHtml = pts > 0 ? `<div class="pcard-pts-dot">${pts}</div>` : '';
+      el.innerHTML = `
+        <div class="pcard-corner">
+          <span class="pcard-rank">${RANK_LABELS[card.rank]}</span>
+          <span class="pcard-suit">${SUIT_SYM[card.suit]}</span>
+        </div>
+        ${tagHtml}
+        ${ptsHtml}
+        <div class="pcard-center">${SUIT_SYM[card.suit]}</div>
+      `;
+    }
+    return el;
+  }
+
+  function renderTopbar() {
+    document.getElementById('lvlUsText').textContent = RANK_LABELS[state.ourLevel];
+    document.getElementById('lvlOppText').textContent = RANK_LABELS[state.oppLevel];
+    const bankerTeam = state.banker >= 0 ? teamOf(state.banker) : 0;
+    document.getElementById('badgeUs').classList.toggle('active-lvl', bankerTeam === 0);
+    document.getElementById('badgeOpp').classList.toggle('active-lvl', bankerTeam === 1);
+
+    const trumpPill = document.getElementById('trumpPill');
+    if (!state.trumpSuit) {
+      trumpPill.textContent = `主: 待定 (打${RANK_LABELS[state.levelRank]})`;
+    } else if (state.trumpSuit === 'NT') {
+      trumpPill.textContent = `主: 无主 · 打${RANK_LABELS[state.levelRank]}`;
+    } else {
+      trumpPill.textContent = `主: ${SUIT_SYM[state.trumpSuit]}${SUIT_NAME[state.trumpSuit]} · 打${RANK_LABELS[state.levelRank]}`;
+    }
+
+    const scorePill = document.getElementById('scorePill');
+    scorePill.textContent = `闲家分: ${state.capturedPoints} / 80`;
+    scorePill.classList.toggle('danger', state.capturedPoints >= 80);
+
+    document.getElementById('btnLastTrick').disabled = !state.lastTrick;
+    updateUndoButton();
+    document.getElementById('btnKittyPeek').disabled = !(state.banker === 0 && (state.phase === 'PLAYING' || state.phase === 'ROUND_END') && state.bottomCards.length === 8);
+  }
+
+  function renderSeats() {
+    for (let s = 0; s < 4; s++) {
+      const cntEl = document.getElementById(`cnt${s}`);
+      if (cntEl) cntEl.textContent = state.hands[s].length;
+
+      const cardEl = document.getElementById(`seatCard${s}`);
+      if (cardEl) {
+        const isActive = (state.phase === 'PLAYING' && state.turn === s) || (state.phase === 'BURYING' && state.banker === s);
+        cardEl.classList.toggle('turn-active', isActive);
+      }
+      const bEl = document.getElementById(`bankerBadge${s}`);
+      if (bEl) bEl.classList.toggle('show', state.banker === s);
+
+      if (s > 0) {
+        const skEl = document.getElementById(`skillTag${s}`);
+        if (skEl) {
+          skEl.textContent = SKILL_NAMES[state.skills[s]];
+          skEl.className = `skill-tag sk-${state.skills[s]}`;
+        }
+      }
+    }
+  }
+
+  function renderCenterArena() {
+    const metaEl = document.getElementById('trickMetaPill');
+    if (state.phase === 'DEALING') {
+      metaEl.innerHTML = `第 <strong>${state.roundNum}</strong> 局 · 正在发牌 (${state.dealIdx}/25)`;
+    } else if (state.phase === 'BIDDING') {
+      const bidTxt = state.currentBid
+        ? `${SEAT_NAMES[state.currentBid.seat]} 亮 ${state.currentBid.suit === 'NT' ? '无主' : SUIT_SYM[state.currentBid.suit]}`
+        : '暂无人亮主（将翻底定主）';
+      metaEl.innerHTML = `亮主/反主阶段 · <strong>${bidTxt}</strong>`;
+    } else if (state.phase === 'BURYING') {
+      metaEl.innerHTML = `<strong>${SEAT_NAMES[state.banker]}</strong> 扣底中（选 8 张埋底）`;
+    } else if (state.phase === 'PLAYING') {
+      const tablePts = state.trickPlays.reduce((acc, p) => acc + sumPoints(p.cards), 0);
+      const leadTxt = state.trickPlays.length
+        ? `首出: <strong>${SUIT_NAME[state.trickPlays[0].logicalSuit]}</strong>`
+        : `轮到 <strong>${SEAT_NAMES[state.turn]}</strong> 领出`;
+      metaEl.innerHTML = `第 ${state.trickNum}/25 轮 · ${leadTxt}${tablePts > 0 ? ` · 本轮 <strong>${tablePts}分</strong>` : ''}`;
+    } else {
+      metaEl.innerHTML = `第 <strong>${state.roundNum}</strong> 局结算`;
+    }
+
+    for (let s = 0; s < 4; s++) {
+      document.getElementById(`zone${s}`).innerHTML = '';
+    }
+
+    if (state.phase === 'BIDDING' && state.currentBid) {
+      const z = document.getElementById(`zone${state.currentBid.seat}`);
+      const row = document.createElement('div');
+      row.className = 'played-row';
+      state.currentBid.cards.forEach(c => row.appendChild(createCardEl(c)));
+      z.appendChild(row);
+      const tag = document.createElement('div');
+      tag.className = 'play-type-tag win-tag';
+      tag.textContent = state.currentBid.suit === 'NT' ? '反无主' : `亮主 ${SUIT_SYM[state.currentBid.suit]}`;
+      z.appendChild(tag);
+      return;
+    }
+
+    if (state.trickPlays.length > 0) {
+      const evalRes = evaluateTrickWinner(state.trickPlays, state.levelRank, state.trumpSuit);
+      state.trickPlays.forEach((p, idx) => {
+        const z = document.getElementById(`zone${p.seat}`);
+        const row = document.createElement('div');
+        row.className = 'played-row';
+        p.cards.forEach(c => row.appendChild(createCardEl(c)));
+        z.appendChild(row);
+
+        const tag = document.createElement('div');
+        const isWin = idx === evalRes.winIdx;
+        tag.className = 'play-type-tag' + (p.isRuff ? ' ruff-tag' : (isWin ? ' win-tag' : ''));
+        if (idx === 0) {
+          tag.textContent = patternLabel(p.decomp.type, p.decomp, false) + (isWin ? ' · 最大' : '');
+        } else if (p.isRuff) {
+          tag.textContent = (isWin ? '★ ' : '') + patternLabel(p.decomp.type, p.decomp, true);
+        } else {
+          tag.textContent = isWin ? '★ 当前最大' : '跟牌';
+        }
+        z.appendChild(tag);
+      });
+    }
+  }
+
+  function renderBidBar() {
+    const bar = document.getElementById('bidBar');
+    if (state.phase !== 'DEALING' && state.phase !== 'BIDDING') {
+      bar.classList.remove('open');
+      bar.innerHTML = '';
+      return;
+    }
+    const bids = getAvailableBids(state.hands[0], 0, state.levelRank, state.currentBid);
+    if (!bids.length && state.phase === 'DEALING') {
+      bar.classList.remove('open');
+      return;
+    }
+    bar.classList.add('open');
+    bar.innerHTML = `<span class="bid-title">${state.currentBid ? '反主/加固：' : '亮主：'}</span>`;
+
+    if (bids.length === 0) {
+      const span = document.createElement('span');
+      span.style.cssText = 'font-size:11.5px;color:#9db8aa;';
+      span.textContent = '暂无可亮/反主牌型';
+      bar.appendChild(span);
+    } else {
+      bids.forEach(b => {
+        const btn = document.createElement('button');
+        btn.className = 'bid-opt' + ((b.suit === 'H' || b.suit === 'D') ? ' red-suit' : '');
+        btn.textContent = b.label;
+        btn.addEventListener('click', () => executeBid(b));
+        bar.appendChild(btn);
+      });
+    }
+  }
+
+  function renderActionBar() {
+    const bar = document.getElementById('actionBar');
+    bar.innerHTML = '';
+
+    if (state.phase === 'DEALING') {
+      const chip = document.createElement('span');
+      chip.className = 'status-chip';
+      chip.textContent = '发牌中，可随时点击上方按钮亮主';
+      const skipBtn = document.createElement('button');
+      skipBtn.className = 'btn btn-sub';
+      skipBtn.textContent = '⚡ 瞬间发完';
+      skipBtn.addEventListener('click', finishDealingNow);
+      bar.append(chip, skipBtn);
+      return;
+    }
+
+    if (state.phase === 'BIDDING') {
+      const chip = document.createElement('span');
+      chip.className = 'status-chip';
+      chip.textContent = state.currentBid ? '可继续反主，或直接开始扣底' : '无人亮主，点击开始将翻底定主';
+      const goBtn = document.createElement('button');
+      goBtn.className = 'btn btn-play';
+      goBtn.textContent = '不反主 · 开始扣底';
+      goBtn.addEventListener('click', finalizeBidding);
+      bar.append(chip, goBtn);
+      return;
+    }
+
+    if (state.phase === 'BURYING') {
+      if (state.banker !== 0) {
+        const chip = document.createElement('span');
+        chip.className = 'status-chip';
+        chip.textContent = `等待 ${SEAT_NAMES[state.banker]} 扣底...`;
+        bar.appendChild(chip);
+        return;
+      }
+      const selCnt = state.selectedIds.size;
+      const selCards = state.hands[0].filter(c => state.selectedIds.has(c.id));
+      const selPts = sumPoints(selCards);
+
+      const clearBtn = document.createElement('button');
+      clearBtn.className = 'btn btn-sub';
+      clearBtn.textContent = '清空选牌';
+      clearBtn.disabled = selCnt === 0;
+      clearBtn.addEventListener('click', () => { state.selectedIds.clear(); renderPlayerHand(); renderActionBar(); });
+
+      const aiBtn = document.createElement('button');
+      aiBtn.className = 'btn btn-hint';
+      aiBtn.textContent = 'AI 帮扣';
+      aiBtn.addEventListener('click', () => {
+        const rec = aiChooseKitty(state.hands[0], state.levelRank, state.trumpSuit, 4);
+        state.selectedIds = new Set(rec.map(c => c.id));
+        Sound.select();
+        renderPlayerHand();
+        renderActionBar();
+      });
+
+      const okBtn = document.createElement('button');
+      okBtn.className = 'btn btn-play';
+      okBtn.textContent = `确认扣底 (${selCnt}/8${selPts > 0 ? ` · 含${selPts}分` : ''})`;
+      okBtn.disabled = selCnt !== 8;
+      okBtn.addEventListener('click', confirmHumanBury);
+
+      bar.append(clearBtn, aiBtn, okBtn);
+      return;
+    }
+
+    if (state.phase === 'PLAYING') {
+      if (state.turn !== 0) {
+        const chip = document.createElement('span');
+        chip.className = 'status-chip';
+        chip.textContent = `等待 ${SEAT_NAMES[state.turn]} 出牌...`;
+        bar.appendChild(chip);
+        return;
+      }
+
+      const clearBtn = document.createElement('button');
+      clearBtn.className = 'btn btn-sub';
+      clearBtn.textContent = '重选';
+      clearBtn.disabled = state.selectedIds.size === 0;
+      clearBtn.addEventListener('click', () => { state.selectedIds.clear(); renderPlayerHand(); renderActionBar(); });
+
+      const hintBtn = document.createElement('button');
+      hintBtn.className = 'btn btn-hint';
+      hintBtn.textContent = '提示';
+      hintBtn.addEventListener('click', handleHumanHint);
+
+      const playBtn = document.createElement('button');
+      playBtn.className = 'btn btn-play';
+      playBtn.textContent = state.trickPlays.length === 0 ? '首出' : '跟牌';
+      playBtn.disabled = state.selectedIds.size === 0;
+      playBtn.addEventListener('click', handleHumanPlay);
+
+      bar.append(clearBtn, hintBtn, playBtn);
+    }
+  }
+
+  function renderPlayerHand() {
+    const container = document.getElementById('handCards');
+    container.innerHTML = '';
+    const hand = sortHand(state.hands[0], state.levelRank, state.trumpSuit);
+    state.hands[0] = hand;
+
+    // Dim non-lead-suit cards slightly when human MUST follow leadSuit
+    let mustSuit = null;
+    if (state.phase === 'PLAYING' && state.turn === 0 && state.trickPlays.length > 0) {
+      const ls = state.trickPlays[0].logicalSuit;
+      const cnt = hand.filter(c => getLogicalSuit(c, state.levelRank, state.trumpSuit) === ls).length;
+      if (cnt >= state.trickPlays[0].cards.length) mustSuit = ls;
+    }
+
+    let prevSuit = null;
+    hand.forEach(c => {
+      const ls = getLogicalSuit(c, state.levelRank, state.trumpSuit);
+      if (prevSuit !== null && ls !== prevSuit) {
+        const gap = document.createElement('div');
+        gap.className = 'suit-gap';
+        container.appendChild(gap);
+      }
+      prevSuit = ls;
+
+      const el = createCardEl(c, {
+        selected: state.selectedIds.has(c.id),
+        dimmed: mustSuit !== null && ls !== mustSuit,
+        isNewKitty: state.phase === 'BURYING' && state.kittyNewIds.includes(c.id)
+      });
+      el.dataset.id = c.id;
+      container.appendChild(el);
+    });
+  }
+
+  function renderCounterBar() {
+    const bar = document.getElementById('counterBar');
+    bar.classList.toggle('open', state.showCounter);
+    if (!state.showCounter) return;
+
+    // Count remaining cards OUTSIDE human's hand (and exclude human banker's own buried kitty)
+    const playedIds = new Set(state.playedHistory.map(c => c.id));
+    const myIds = new Set(state.hands[0].map(c => c.id));
+    if (state.banker === 0 && state.phase === 'PLAYING') {
+      for (const c of state.bottomCards) myIds.add(c.id);
+    }
+    const full = createDeck().filter(c => !playedIds.has(c.id) && !myIds.has(c.id));
+
+    const remBigJ = full.filter(c => c.rank === 16).length;
+    const remSmallJ = full.filter(c => c.rank === 15).length;
+    const remMainLvl = state.trumpSuit && state.trumpSuit !== 'NT'
+      ? full.filter(c => c.rank === state.levelRank && c.suit === state.trumpSuit).length : 0;
+    const remSubLvl = full.filter(c => c.rank === state.levelRank && c.suit !== state.trumpSuit).length;
+    const remTrumps = state.trumpSuit ? full.filter(c => isTrumpCard(c, state.levelRank, state.trumpSuit)).length : 0;
+    const remPts = sumPoints(full);
+    const topSideRank = state.levelRank === 14 ? 13 : 14;
+
+    const cells = [
+      { rk: '大王', nm: remBigJ, cls: 'lvl-col' },
+      { rk: '小王', nm: remSmallJ, cls: 'lvl-col' },
+      { rk: `主${RANK_LABELS[state.levelRank]}`, nm: remMainLvl, cls: 'lvl-col' },
+      { rk: `副${RANK_LABELS[state.levelRank]}`, nm: remSubLvl, cls: 'lvl-col' },
+      { rk: '外主总', nm: remTrumps, cls: 'lvl-col' },
+      { rk: '外分', nm: `${remPts}分`, cls: 'pts-col' }
+    ];
+    for (const s of SUITS) {
+      if (s === state.trumpSuit) continue;
+      const cnt = full.filter(c => getLogicalSuit(c, state.levelRank, state.trumpSuit) === s).length;
+      const tops = full.filter(c => c.suit === s && c.rank === topSideRank).length;
+      cells.push({ rk: `${SUIT_SYM[s]}剩/${RANK_LABELS[topSideRank]}`, nm: `${cnt}/${tops}`, cls: '' });
+    }
+
+    bar.innerHTML = cells.map(c => `
+      <div class="cnt-cell ${c.cls} ${c.nm === 0 ? 'zero' : ''}">
+        <span class="rk">${c.rk}</span>
+        <span class="nm">${c.nm}</span>
+      </div>
+    `).join('');
+  }
+
+  function renderStats() {
+    document.getElementById('statWins').textContent = stats.wins;
+    const wrEl = document.getElementById('statWinRate');
+    if (wrEl) wrEl.textContent = stats.rounds > 0 ? Math.round((stats.wins * 100) / stats.rounds) + '%' : '--';
+    document.getElementById('statKoudi').textContent = stats.koudi;
+    document.getElementById('statPassA').textContent = stats.passA;
+  }
+
+  function renderSaveSlots() {
+    const container = document.getElementById('saveSlotsContainer');
+    let slots = [null, null, null];
+    try {
+      const raw = JSON.parse(localStorage.getItem(SAVE_SLOTS_KEY) || 'null');
+      if (Array.isArray(raw)) slots = [raw[0] || null, raw[1] || null, raw[2] || null];
+    } catch (e) {}
+
+    container.innerHTML = slots.map((slot, i) => {
+      const desc = slot
+        ? `第${slot.roundNum}局 · 我方${RANK_LABELS[slot.ourLevel]} / 敌方${RANK_LABELS[slot.oppLevel]} · 闲家${slot.capturedPoints}分`
+        : '空存档位';
+      return `
+        <div class="save-slot-row">
+          <div class="save-slot-meta">
+            <div class="save-slot-title">存档位 ${i + 1}</div>
+            <div class="save-slot-desc">${desc}</div>
+          </div>
+          <div class="save-slot-btns">
+            <button class="mini-btn" data-save-slot="${i}">保存</button>
+            <button class="mini-btn load-btn" data-load-slot="${i}" ${slot ? '' : 'disabled'}>读取</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('[data-save-slot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.saveSlot);
+        slots[idx] = makeSnapshot();
+        try { localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(slots)); } catch (e) {}
+        Sound.select();
+        renderSaveSlots();
+        showBanner(`已保存到存档位 ${idx + 1}`);
+      });
+    });
+    container.querySelectorAll('[data-load-slot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.loadSlot);
+        if (slots[idx]) {
+          document.getElementById('settingsModal').classList.remove('open');
+          restoreGameState(slots[idx], `存档位 ${idx + 1}`);
+        }
+      });
+    });
+  }
+
+  function renderAll() {
+    renderTopbar();
+    renderSeats();
+    renderCenterArena();
+    renderBidBar();
+    renderActionBar();
+    renderPlayerHand();
+    renderCounterBar();
+  }
+
+  /* =========================================================================
+   * 8. GAME FLOW: MATCH, DEALING, BIDDING, BURYING, PLAYING, SETTLEMENT
+   * ========================================================================= */
+  function startNewMatch() {
+    clearTimers();
+    undoStack = [];
+    try { localStorage.removeItem(SAVE_AUTO_KEY); } catch (e) {}
+    state.ourLevel = 2;
+    state.oppLevel = 2;
+    state.roundNum = 1;
+    state.banker = -1;
+    state.matchWon = false;
+    state.pendingTrickAdvance = null;
+    document.getElementById('resultModal').classList.remove('open');
+    startRound();
+  }
+
+  function startRound() {
+    clearTimers();
+    undoStack = [];
+    state.phase = 'DEALING';
+    state.matchWon = false;
+    state.pendingTrickAdvance = null;
+    state.deck = shuffle(createDeck());
+    state.dealIdx = 0;
+    state.hands = [[], [], [], []];
+    state.bottomCards = state.deck.slice(100, 108);
+    state.kittyNewIds = [];
+    state.selectedIds.clear();
+    state.trumpSuit = null;
+    state.currentBid = null;
+    state.trickNum = 1;
+    state.trickPlays = [];
+    state.lastTrick = null;
+    state.capturedPoints = 0;
+    state.playedHistory = [];
+    state.voidSuits = [[], [], [], []];
+
+    if (state.banker === -1) {
+      state.levelRank = state.ourLevel; // Both start at 2
+    } else {
+      state.levelRank = teamOf(state.banker) === 0 ? state.ourLevel : state.oppLevel;
+    }
+
+    renderAll();
+    dealNextStep();
+  }
+
+  function dealNextStep() {
+    if (state.phase !== 'DEALING') return;
+    if (state.dealIdx >= 25) {
+      enterBiddingWindow();
+      return;
+    }
+    for (let s = 0; s < 4; s++) {
+      state.hands[s].push(state.deck[state.dealIdx * 4 + s]);
+    }
+    state.dealIdx++;
+
+    // Let AI consider bidding every 5 cards dealt
+    if (state.dealIdx >= 8 && state.dealIdx % 4 === 0) {
+      for (let s = 1; s <= 3; s++) {
+        const aiBid = aiChooseBid(s, state.hands[s], state.levelRank, state.currentBid, state.skills[s], state);
+        if (aiBid) {
+          executeBid(aiBid);
+          break;
+        }
+      }
+    }
+
+    renderAll();
+    scheduleTimer(dealNextStep, getDelay(85));
+  }
+
+  function finishDealingNow() {
+    clearTimers();
+    while (state.dealIdx < 25) {
+      for (let s = 0; s < 4; s++) {
+        state.hands[s].push(state.deck[state.dealIdx * 4 + s]);
+      }
+      state.dealIdx++;
+    }
+    // Give AI one chance to bid if nobody bid yet
+    if (!state.currentBid) {
+      for (let s = 1; s <= 3; s++) {
+        const aiBid = aiChooseBid(s, state.hands[s], state.levelRank, state.currentBid, state.skills[s], state);
+        if (aiBid) { executeBid(aiBid); break; }
+      }
+    }
+    enterBiddingWindow();
+  }
+
+  function executeBid(bid) {
+    state.currentBid = bid;
+    state.trumpSuit = bid.suit;
+    Sound.bid();
+    const suitTxt = bid.suit === 'NT' ? '无主' : `${SUIT_SYM[bid.suit]}${SUIT_NAME[bid.suit]}`;
+    showBubble(bid.seat, bid.strength >= 2 ? `反主 ${suitTxt}！` : `亮 ${suitTxt} 主！`);
+    showBanner(`${SEAT_NAMES[bid.seat]} ${bid.strength >= 2 ? '反主' : '亮主'}：${suitTxt}`, 1300);
+    renderAll();
+
+    // If human bid or countered during BIDDING window, let AI check for counter-bidding
+    if (state.phase === 'BIDDING' && bid.seat === 0) {
+      scheduleTimer(() => {
+        if (state.phase !== 'BIDDING') return;
+        for (let s = 1; s <= 3; s++) {
+          const aiBid = aiChooseBid(s, state.hands[s], state.levelRank, state.currentBid, state.skills[s], state);
+          if (aiBid) {
+            executeBid(aiBid);
+            break;
+          }
+        }
+        autoSaveGame();
+      }, getDelay(350));
+    }
+  }
+
+  function enterBiddingWindow() {
+    state.phase = 'BIDDING';
+    // AI check for counter-bidding once all 25 cards are in hand
+    for (let s = 1; s <= 3; s++) {
+      const aiBid = aiChooseBid(s, state.hands[s], state.levelRank, state.currentBid, state.skills[s], state);
+      if (aiBid) {
+        executeBid(aiBid);
+      }
+    }
+    renderAll();
+    autoSaveGame();
+  }
+
+  function finalizeBidding() {
+    clearTimers();
+    if (!state.currentBid) {
+      // 翻底定主: first non-joker card in bottomCards
+      const firstNonJoker = state.bottomCards.find(c => c.rank < 15);
+      state.trumpSuit = firstNonJoker ? firstNonJoker.suit : 'NT';
+      if (state.banker === -1) state.banker = 0;
+      showBanner(`翻底定主：${state.trumpSuit === 'NT' ? '无主' : SUIT_SYM[state.trumpSuit] + SUIT_NAME[state.trumpSuit]}`, 1800);
+    } else {
+      if (state.banker === -1) {
+        state.banker = state.currentBid.seat;
+      }
+    }
+
+    // Banker receives 8 kitty cards
+    state.phase = 'BURYING';
+    state.hands[state.banker].push(...state.bottomCards);
+    if (state.banker === 0) {
+      state.kittyNewIds = state.bottomCards.map(c => c.id);
+    }
+    state.bottomCards = [];
+    state.selectedIds.clear();
+
+    for (let s = 0; s < 4; s++) {
+      state.hands[s] = sortHand(state.hands[s], state.levelRank, state.trumpSuit);
+    }
+
+    renderAll();
+    autoSaveGame();
+
+    if (state.banker !== 0) {
+      runAIBury();
+    } else {
+      showBanner('你是庄家！请选 8 张牌扣底', 2000);
+    }
+  }
+
+  function runAIBury() {
+    showBubble(state.banker, '思考扣底中...');
+    scheduleTimer(() => {
+      if (state.phase !== 'BURYING') return;
+      const b = state.banker;
+      const buried = aiChooseKitty(state.hands[b], state.levelRank, state.trumpSuit, state.skills[b]);
+      const buryIds = new Set(buried.map(c => c.id));
+      state.hands[b] = state.hands[b].filter(c => !buryIds.has(c.id));
+      state.bottomCards = buried;
+      showBubble(b, '扣底完成，开始出牌！');
+      startPlayingPhase();
+    }, getDelay(950));
+  }
+
+  function confirmHumanBury() {
+    if (state.phase !== 'BURYING' || state.banker !== 0) return;
+    if (state.selectedIds.size !== 8) return;
+    pushUndoSnapshot();
+    state.bottomCards = state.hands[0].filter(c => state.selectedIds.has(c.id));
+    state.hands[0] = state.hands[0].filter(c => !state.selectedIds.has(c.id));
+    state.selectedIds.clear();
+    state.kittyNewIds = [];
+    Sound.play();
+    startPlayingPhase();
+  }
+
+  function startPlayingPhase() {
+    state.phase = 'PLAYING';
+    state.turn = state.banker;
+    state.trickNum = 1;
+    state.trickPlays = [];
+    renderAll();
+    autoSaveGame();
+    if (state.turn !== 0) scheduleNextTurn();
+  }
+
+  function setCardSelectionDOM(id, willSelect) {
+    if (willSelect) state.selectedIds.add(id);
+    else state.selectedIds.delete(id);
+    const el = document.querySelector(`#handCards .pcard[data-id="${id}"]`);
+    if (el) el.classList.toggle('selected', willSelect);
+  }
+
+  function canHumanSelectCards() {
+    if (state.phase !== 'BURYING' && state.phase !== 'PLAYING') return false;
+    if (state.phase === 'BURYING' && state.banker !== 0) return false;
+    return true;
+  }
+
+  let ssIsDragging = false;
+  let ssActivePointerId = null;
+  let ssDragTargetState = true;
+  const ssDragVisited = new Set();
+
+  function ssHandlePointerDown(e) {
+    if (!canHumanSelectCards()) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    const cardEl = e.target.closest('.pcard');
+    if (!cardEl || !cardEl.dataset.id) return;
+    const id = Number(cardEl.dataset.id);
+    ssIsDragging = true;
+    ssActivePointerId = e.pointerId !== undefined ? e.pointerId : null;
+    ssDragVisited.clear();
+    ssDragTargetState = !state.selectedIds.has(id);
+    ssDragVisited.add(id);
+    setCardSelectionDOM(id, ssDragTargetState);
+    Sound.select();
+    renderActionBar();
+  }
+
+  function ssHandlePointerMove(e) {
+    if (!ssIsDragging) return;
+    if (ssActivePointerId !== null && e.pointerId !== undefined && e.pointerId !== ssActivePointerId) return;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const cardEl = under ? under.closest('.pcard') : null;
+    const handBox = document.getElementById('handCards');
+    if (!cardEl || !handBox || !handBox.contains(cardEl) || !cardEl.dataset.id) return;
+    const id = Number(cardEl.dataset.id);
+    if (!ssDragVisited.has(id)) {
+      ssDragVisited.add(id);
+      setCardSelectionDOM(id, ssDragTargetState);
+      Sound.select();
+      renderActionBar();
+    }
+  }
+
+  function ssHandlePointerUp(e) {
+    if (ssActivePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== ssActivePointerId) return;
+    ssIsDragging = false;
+    ssActivePointerId = null;
+    ssDragVisited.clear();
+  }
+
+  (function wireHandDragSelect() {
+    const handBox = document.getElementById('handCards');
+    if (!handBox) return;
+    handBox.addEventListener('pointerdown', ssHandlePointerDown);
+    window.addEventListener('pointermove', ssHandlePointerMove);
+    window.addEventListener('pointerup', ssHandlePointerUp);
+    window.addEventListener('pointercancel', ssHandlePointerUp);
+  })();
+
+  function handleHumanHint() {
+    if (state.phase !== 'PLAYING' || state.turn !== 0) return;
+    let rec;
+    if (state.trickPlays.length === 0) {
+      rec = aiChooseLead(0, state, 4);
+    } else {
+      rec = buildLegalFollow(state.hands[0], state.trickPlays[0], state.trickPlays, 0, state, 4);
+    }
+    if (rec && rec.cards) {
+      state.selectedIds = new Set(rec.cards.map(c => c.id));
+      Sound.select();
+      renderPlayerHand();
+      renderActionBar();
+    }
+  }
+
+  function handleHumanPlay() {
+    if (state.phase !== 'PLAYING' || state.turn !== 0) return;
+    const selected = state.hands[0].filter(c => state.selectedIds.has(c.id));
+    if (!selected.length) return;
+
+    if (state.trickPlays.length === 0) {
+      const check = validateLead(0, selected, state.hands, state.levelRank, state.trumpSuit);
+      if (!check.ok) {
+        Sound.error();
+        showBanner(check.reason, 1800);
+        return;
+      }
+      pushUndoSnapshot();
+      if (check.forced) {
+        Sound.error();
+        showBanner(check.reason, 2200);
+        executeCardPlay(0, check.forcedCards, check.logicalSuit, check.decomp, false, '');
+        return;
+      }
+      executeCardPlay(0, selected, check.logicalSuit, check.decomp, false, '');
+    } else {
+      const lead = state.trickPlays[0];
+      const check = validateFollow(state.hands[0], selected, lead, state.levelRank, state.trumpSuit);
+      if (!check.ok) {
+        Sound.error();
+        showBanner(check.reason, 1800);
+        return;
+      }
+      const pSuits = new Set(selected.map(c => getLogicalSuit(c, state.levelRank, state.trumpSuit)));
+      const ls = pSuits.size === 1 ? Array.from(pSuits)[0] : 'MIXED';
+      const decomp = ls !== 'MIXED' ? decomposeSameSuit(selected, state.levelRank, state.trumpSuit) : { type: 'DISCARD', tractors: [], pairs: [], singles: [], totalPairs: 0 };
+      pushUndoSnapshot();
+      const ruff = isPlayARuff({ cards: selected }, lead, state.levelRank, state.trumpSuit);
+      executeCardPlay(0, selected, ls, decomp, ruff, '');
+    }
+  }
+
+  function executeCardPlay(seat, cards, logicalSuit, decomp, isRuff, thought) {
+    const ids = new Set(cards.map(c => c.id));
+    state.hands[seat] = state.hands[seat].filter(c => !ids.has(c.id));
+    state.playedHistory.push(...cards);
+    if (seat === 0) state.selectedIds.clear();
+
+    // Record void suit if follower failed to follow leadSuit completely
+    if (state.trickPlays.length > 0) {
+      const leadSuit = state.trickPlays[0].logicalSuit;
+      const hasNonLead = cards.some(c => getLogicalSuit(c, state.levelRank, state.trumpSuit) !== leadSuit);
+      if (hasNonLead && !state.voidSuits[seat].includes(leadSuit)) {
+        state.voidSuits[seat].push(leadSuit);
+      }
+    }
+    state.trickPlays.push({ seat, cards, logicalSuit, decomp, isRuff });
+    if (isRuff) Sound.ruff(); else Sound.play();
+    if (thought) showBubble(seat, thought);
+
+    if (state.trickPlays.length < 4) {
+      state.turn = nextSeat(seat);
+      renderAll();
+      autoSaveGame();
+      if (state.turn !== 0) scheduleNextTurn();
+    } else {
+      // Trick complete!
+      renderAll();
+      resolveTrick();
+    }
+  }
+
+  function resolveTrick() {
+    const evalRes = evaluateTrickWinner(state.trickPlays, state.levelRank, state.trumpSuit);
+    const winner = evalRes.winnerSeat;
+    const trickPts = state.trickPlays.reduce((acc, p) => acc + sumPoints(p.cards), 0);
+    const isChallengerWin = teamOf(winner) !== teamOf(state.banker);
+
+    if (isChallengerWin && trickPts > 0) {
+      state.capturedPoints += trickPts;
+      Sound.score();
+      showBanner(`${SEAT_NAMES[winner]} 赢墩 · 闲家抓获 +${trickPts} 分！`, 1400);
+    }
+
+    state.lastTrick = {
+      plays: state.trickPlays.map(p => ({ ...p })),
+      winnerSeat: winner,
+      points: trickPts
+    };
+
+    const isLastTrick = state.hands[0].length === 0;
+    const leadPlay = state.trickPlays[0];
+    const winPlay = state.trickPlays[evalRes.winIdx];
+    state.pendingTrickAdvance = { winner, isLastTrick, winPlay, leadPlay };
+    renderTopbar();
+    if (!isLastTrick) {
+      autoSaveGame();
+    }
+
+    scheduleTimer(() => {
+      state.pendingTrickAdvance = null;
+      if (isLastTrick) {
+        finishRound(winner, winPlay, leadPlay);
+      } else {
+        state.trickNum++;
+        state.trickPlays = [];
+        state.turn = winner;
+        renderAll();
+        autoSaveGame();
+        if (state.turn !== 0) scheduleNextTurn();
+      }
+    }, getDelay(1050));
+  }
+
+  function flushPendingTrick() {
+    if (!state.pendingTrickAdvance) return;
+    const p = state.pendingTrickAdvance;
+    state.pendingTrickAdvance = null;
+    clearTimers();
+    if (p.isLastTrick) {
+      finishRound(p.winner, p.winPlay, p.leadPlay);
+    } else {
+      state.trickNum++;
+      state.trickPlays = [];
+      state.turn = p.winner;
+      renderAll();
+    }
+  }
+
+  function scheduleNextTurn() {
+    clearTimers();
+    if (state.phase !== 'PLAYING' || state.turn === 0) return;
+    const seat = state.turn;
+    scheduleTimer(() => {
+      if (state.phase !== 'PLAYING' || state.turn !== seat) return;
+      if (state.trickPlays.length === 0) {
+        const res = aiChooseLead(seat, state, state.skills[seat]);
+        const check = validateLead(seat, res.cards, state.hands, state.levelRank, state.trumpSuit);
+        const playCards = check.forced ? check.forcedCards : res.cards;
+        executeCardPlay(seat, playCards, check.logicalSuit, check.decomp, false, res.thought);
+      } else {
+        const lead = state.trickPlays[0];
+        const res = buildLegalFollow(state.hands[seat], lead, state.trickPlays, seat, state, state.skills[seat]);
+        const pSuits = new Set(res.cards.map(c => getLogicalSuit(c, state.levelRank, state.trumpSuit)));
+        const ls = pSuits.size === 1 ? Array.from(pSuits)[0] : 'MIXED';
+        const decomp = ls !== 'MIXED' ? decomposeSameSuit(res.cards, state.levelRank, state.trumpSuit) : { type: 'DISCARD', tractors: [], pairs: [], singles: [], totalPairs: 0 };
+        const ruff = isPlayARuff({ cards: res.cards }, lead, state.levelRank, state.trumpSuit);
+        executeCardPlay(seat, res.cards, ls, decomp, ruff, res.thought);
+      }
+    }, getDelay(620));
+  }
+
+  function finishRound(lastWinnerSeat, lastWinPlay, leadPlay = null) {
+    state.phase = 'ROUND_END';
+    state.pendingTrickAdvance = null;
+    const bankerTeam = teamOf(state.banker);
+    const challengerTeam = 1 - bankerTeam;
+    const tablePts = state.capturedPoints;
+    const kittyRawPts = sumPoints(state.bottomCards);
+
+    let koudiMult = 0;
+    let koudiPts = 0;
+    if (teamOf(lastWinnerSeat) === challengerTeam && kittyRawPts > 0) {
+      const leadDecomp = (leadPlay && leadPlay.decomp) || (state.trickPlays[0] && state.trickPlays[0].decomp) || lastWinPlay.decomp;
+      koudiMult = computeKoudiMultiplier(leadDecomp);
+      koudiPts = kittyRawPts * koudiMult;
+      state.capturedPoints += koudiPts;
+      if (challengerTeam === 0) stats.koudi++;
+    }
+
+    const finalPts = state.capturedPoints;
+    let winTeam = bankerTeam;
+    let levelGain = 0;
+    let outcomeText = '';
+    let nextBanker = partnerOf(state.banker);
+
+    if (finalPts < 80) {
+      winTeam = bankerTeam;
+      if (finalPts === 0) { levelGain = 3; outcomeText = '大光（0分）！庄家连升 3 级'; }
+      else if (finalPts < 40) { levelGain = 2; outcomeText = `小光（${finalPts}分）！庄家升 2 级`; }
+      else { levelGain = 1; outcomeText = `庄家保庄（${finalPts}分），升 1 级`; }
+      nextBanker = partnerOf(state.banker);
+    } else {
+      winTeam = challengerTeam;
+      levelGain = Math.floor((finalPts - 80) / 40);
+      outcomeText = levelGain === 0
+        ? `闲家抓满 ${finalPts} 分成功上台坐庄！`
+        : `闲家大胜（${finalPts}分）！上台并升 ${levelGain} 级`;
+      nextBanker = nextSeat(state.banker);
+    }
+
+    const prevLvl = winTeam === 0 ? state.ourLevel : state.oppLevel;
+    let matchWon = false;
+    let newLvl = computeNextLevel(prevLvl, levelGain, state.mustPlay510K);
+    if (prevLvl === 14 && winTeam === bankerTeam && finalPts < 80) {
+      matchWon = true;
+      newLvl = 14;
+    }
+
+    state.matchWon = matchWon;
+    stats.rounds++;
+    if (winTeam === 0) {
+      state.ourLevel = newLvl;
+      stats.wins++;
+      if (matchWon) stats.passA++;
+    } else {
+      state.oppLevel = newLvl;
+    }
+    saveStats();
+
+    state.banker = nextBanker;
+    renderAll();
+    autoSaveGame();
+    if (winTeam === 0) Sound.win(); else Sound.lose();
+
+    // Populate Result Modal
+    document.getElementById('resultTitle').textContent = matchWon
+      ? (winTeam === 0 ? '🏆 恭喜过 A 夺冠！' : '敌方过 A 获胜')
+      : (winTeam === 0 ? '🎉 我方本局获胜！' : '敌方本局获胜');
+    document.getElementById('resultSubtitle').textContent =
+      `${outcomeText}${koudiPts > 0 ? `（抠底 ×${koudiMult} 加 ${koudiPts} 分！）` : ''}`;
+    document.getElementById('resTablePts').textContent = `${tablePts} 分`;
+    document.getElementById('resKoudiPts').textContent = koudiPts > 0 ? `+${koudiPts} 分 (×${koudiMult})` : '0 分';
+    document.getElementById('resKittyRawPts').textContent = `底牌含 ${kittyRawPts} 分`;
+
+    const kittyRow = document.getElementById('resKittyCards');
+    kittyRow.innerHTML = '';
+    sortHand(state.bottomCards, state.levelRank, state.trumpSuit).forEach(c => {
+      kittyRow.appendChild(createCardEl(c));
+    });
+
+    document.getElementById('resUsLvl').textContent = RANK_LABELS[state.ourLevel];
+    document.getElementById('resOppLvl').textContent = RANK_LABELS[state.oppLevel];
+    const nextBtn = document.getElementById('btnNextRound');
+    nextBtn.textContent = matchWon ? '再来一场' : '下一局';
+    nextBtn.dataset.matchWon = matchWon ? '1' : '0';
+    document.getElementById('resultModal').classList.add('open');
+  }
+
+  /* =========================================================================
+   * 9. INSPECT MODALS (LAST TRICK & KITTY PEEK) & SETTINGS WIRING
+   * ========================================================================= */
+  function openLastTrickModal() {
+    if (!state.lastTrick) return;
+    document.getElementById('inspectTitle').textContent =
+      `上一轮出牌回看（${SEAT_NAMES[state.lastTrick.winnerSeat]} 赢墩${state.lastTrick.points > 0 ? ` · ${state.lastTrick.points}分` : ''}）`;
+    const body = document.getElementById('inspectBody');
+    body.innerHTML = '<div class="last-trick-grid" id="ltGrid"></div>';
+    const grid = document.getElementById('ltGrid');
+    state.lastTrick.plays.forEach(p => {
+      const cell = document.createElement('div');
+      cell.className = 'last-trick-cell' + (p.seat === state.lastTrick.winnerSeat ? ' winner-cell' : '');
+      const lbl = document.createElement('div');
+      lbl.style.cssText = 'font-size:12px;font-weight:700;color:#ffe89e;';
+      lbl.textContent = `${SEAT_NAMES[p.seat]}${p.seat === state.lastTrick.winnerSeat ? ' ★' : ''}`;
+      const row = document.createElement('div');
+      row.className = 'played-row';
+      p.cards.forEach(c => row.appendChild(createCardEl(c)));
+      cell.append(lbl, row);
+      grid.appendChild(cell);
+    });
+    document.getElementById('inspectModal').classList.add('open');
+  }
+
+  function openKittyPeekModal() {
+    if (state.banker !== 0 || state.bottomCards.length !== 8) return;
+    document.getElementById('inspectTitle').textContent = `我扣下的底牌（含 ${sumPoints(state.bottomCards)} 分）`;
+    const body = document.getElementById('inspectBody');
+    body.innerHTML = '<div class="kitty-cards-row" id="peekRow"></div>';
+    const row = document.getElementById('peekRow');
+    sortHand(state.bottomCards, state.levelRank, state.trumpSuit).forEach(c => row.appendChild(createCardEl(c)));
+    document.getElementById('inspectModal').classList.add('open');
+  }
+
+  function syncSettingsUI() {
+    document.querySelectorAll('[data-seat-skill]').forEach(ctrl => {
+      const s = Number(ctrl.dataset.seatSkill);
+      ctrl.querySelectorAll('.seg-opt').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.val) === state.skills[s]);
+      });
+    });
+    document.querySelectorAll('#speedCtrl .seg-opt').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.speed === state.speed);
+    });
+    document.getElementById('toggleBubbles').classList.toggle('on', state.showBubbles);
+    const toggle510K = document.getElementById('toggleMustPlay510K');
+    if (toggle510K) toggle510K.classList.toggle('on', state.mustPlay510K);
+    renderStats();
+  }
+
+  document.querySelectorAll('[data-seat-skill] .seg-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const s = Number(btn.parentElement.dataset.seatSkill);
+      state.skills[s] = Number(btn.dataset.val);
+      savePrefs(); syncSettingsUI(); renderSeats();
+    });
+  });
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset;
+      if (p === 'casual') state.skills = { 1: 2, 2: 2, 3: 2 };
+      else if (p === 'balanced') state.skills = { 1: 3, 2: 3, 3: 3 };
+      else if (p === 'carry') state.skills = { 1: 4, 2: 1, 3: 4 };
+      else if (p === 'master') state.skills = { 1: 4, 2: 4, 3: 4 };
+      savePrefs(); syncSettingsUI(); renderSeats(); Sound.select();
+    });
+  });
+
+  document.querySelectorAll('#speedCtrl .seg-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.speed = btn.dataset.speed;
+      savePrefs(); syncSettingsUI();
+    });
+  });
+
+  document.getElementById('toggleBubbles').addEventListener('click', () => {
+    state.showBubbles = !state.showBubbles;
+    savePrefs(); syncSettingsUI();
+  });
+
+  const toggle510KEl = document.getElementById('toggleMustPlay510K');
+  if (toggle510KEl) {
+    toggle510KEl.addEventListener('click', () => {
+      state.mustPlay510K = !state.mustPlay510K;
+      savePrefs(); syncSettingsUI();
+    });
+  }
+
+  document.getElementById('btnLastTrick').addEventListener('click', openLastTrickModal);
+  document.getElementById('btnKittyPeek').addEventListener('click', openKittyPeekModal);
+  document.getElementById('closeInspect').addEventListener('click', () => document.getElementById('inspectModal').classList.remove('open'));
+  document.getElementById('btnCloseInspectOk').addEventListener('click', () => document.getElementById('inspectModal').classList.remove('open'));
+
+  document.getElementById('btnCounter').addEventListener('click', () => {
+    state.showCounter = !state.showCounter;
+    document.getElementById('btnCounter').classList.toggle('active', state.showCounter);
+    renderCounterBar();
+  });
+
+  document.getElementById('btnSettings').addEventListener('click', () => {
+    syncSettingsUI(); renderSaveSlots();
+    document.getElementById('settingsModal').classList.add('open');
+  });
+  document.getElementById('closeSettings').addEventListener('click', () => document.getElementById('settingsModal').classList.remove('open'));
+  document.getElementById('btnSaveClose').addEventListener('click', () => document.getElementById('settingsModal').classList.remove('open'));
+
+  document.getElementById('btnUndo').addEventListener('click', performUndo);
+  document.getElementById('btnRules').addEventListener('click', () => {
+    document.getElementById('settingsModal').classList.remove('open');
+    document.getElementById('rulesModal').classList.add('open');
+  });
+  document.getElementById('closeRules').addEventListener('click', () => document.getElementById('rulesModal').classList.remove('open'));
+  document.getElementById('btnCloseRulesOk').addEventListener('click', () => document.getElementById('rulesModal').classList.remove('open'));
+
+  function syncSoundButton() {
+    const on = Sound.syncFromStorage();
+    const b = document.getElementById('btnSound');
+    if (b) b.textContent = on ? '🔊' : '🔇';
+  }
+  syncSoundButton();
+
+  document.getElementById('btnSound').addEventListener('click', () => {
+    const nxt = !Sound.isEnabled();
+    Sound.setEnabled(nxt);
+    document.getElementById('btnSound').textContent = nxt ? '🔊' : '🔇';
+  });
+
+  // Two-step confirmation for Restart Match
+  let resetConfirmTimer = null;
+  const btnNewMatchEl = document.getElementById('btnNewMatch');
+  function resetNewMatchBtn() {
+    if (resetConfirmTimer) { clearTimeout(resetConfirmTimer); resetConfirmTimer = null; }
+    if (btnNewMatchEl) {
+      btnNewMatchEl.dataset.armed = '0';
+      btnNewMatchEl.textContent = '重开整场';
+      btnNewMatchEl.classList.remove('btn-danger-confirm');
+    }
+  }
+  if (btnNewMatchEl) {
+    btnNewMatchEl.addEventListener('click', () => {
+      if (btnNewMatchEl.dataset.armed === '1') {
+        resetNewMatchBtn();
+        document.getElementById('settingsModal').classList.remove('open');
+        startNewMatch();
+      } else {
+        btnNewMatchEl.dataset.armed = '1';
+        btnNewMatchEl.textContent = '再点一次确认重开';
+        btnNewMatchEl.classList.add('btn-danger-confirm');
+        resetConfirmTimer = setTimeout(resetNewMatchBtn, 3200);
+      }
+    });
+  }
+  const btnDismissPortrait = document.getElementById('btnDismissPortrait');
+  if (btnDismissPortrait) {
+    btnDismissPortrait.addEventListener('click', () => {
+      document.getElementById('portraitTip').classList.add('dismissed');
+    });
+  }
+  if (window.self !== window.top) {
+    document.documentElement.classList.add('in-hub');
+  }
+  window.addEventListener('message', (ev) => {
+    if (!ev || !ev.data || !ev.data.type) return;
+    if (ev.data.type === 'PAUSE_GAME') {
+      flushPendingTrick();
+      pauseAllTimers();
+      Sound.suspend();
+      try { autoSaveGame(); } catch (e) {}
+    } else if (ev.data.type === 'RESUME_GAME') {
+      syncSoundButton();
+      resumeAllTimers();
+    } else if (ev.data.type === 'SYNC_SOUND') {
+      syncSoundButton();
+    }
+  });
+  document.getElementById('btnResultNewMatch').addEventListener('click', startNewMatch);
+  document.getElementById('btnNextRound').addEventListener('click', (e) => {
+    document.getElementById('resultModal').classList.remove('open');
+    if (e.currentTarget.dataset.matchWon === '1') {
+      startNewMatch();
+    } else {
+      state.roundNum++;
+      startRound();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushPendingTrick();
+      autoSaveGame();
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    flushPendingTrick();
+    autoSaveGame();
+  });
+
+
+  // Wire hub switcher button when running inside unified Offline Card Hub
+  const _hubBtn = document.getElementById('btnBackHub');
+  if (_hubBtn) {
+    _hubBtn.addEventListener('click', () => {
+      try { flushPendingTrick(); if (typeof autoSaveGame === 'function') autoSaveGame(); } catch (e) {}
+      try { window.parent.postMessage({ type: 'OPEN_HUB' }, '*'); } catch (e) {}
+    });
+  }
+
+  // Boot
+  window.addEventListener('load', () => {
+    loadPrefsAndStats();
+    syncSettingsUI();
+    renderSaveSlots();
+    let resumed = false;
+    try {
+      const raw = localStorage.getItem(SAVE_AUTO_KEY);
+      if (raw) resumed = restoreGameState(JSON.parse(raw), '上次进度');
+    } catch (e) {}
+    if (!resumed) startNewMatch();
+  });
+})();
+</script>
+</body>
+</html>
