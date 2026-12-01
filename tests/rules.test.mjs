@@ -303,3 +303,24 @@ describe('Service Worker Fetch Routing', () => {
   });
 });
 
+describe('Card Selection CSS Stacking Regressions', () => {
+  it('selected or hovered hand cards do not override z-index and occlude stacked/adjacent cards', () => {
+    const gdHtml = fs.readFileSync(path.resolve(__dirname, '../games/guandan.html'), 'utf8');
+    const ssHtml = fs.readFileSync(path.resolve(__dirname, '../games/shuangsheng.html'), 'utf8');
+
+    const gdColSel = gdHtml.match(/\.card-col-stack\s+\.pcard\.selected\s*\{([^}]*)\}/);
+    assert.ok(gdColSel, 'Guandan .card-col-stack .pcard.selected rule exists');
+    assert.equal(/z-index\s*:/.test(gdColSel[1]), false, 'Guandan stacked selected card must not override z-index');
+
+    assert.equal(
+      /\.hand-cards\s+\.pcard:hover\s*\{[^}]*z-index\s*:/.test(gdHtml),
+      false,
+      'Guandan flat hover must not override z-index'
+    );
+
+    const ssSel = ssHtml.match(/\.hand-cards\s+\.pcard\.selected\s*\{([^}]*)\}/);
+    assert.ok(ssSel, 'Shuangsheng .hand-cards .pcard.selected rule exists');
+    assert.equal(/z-index\s*:/.test(ssSel[1]), false, 'Shuangsheng selected card must not override z-index');
+  });
+});
+
