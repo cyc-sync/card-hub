@@ -393,9 +393,19 @@
   const AUTO_RESUME_KEY = 'card_hub_auto_resume_v1';
   const SHARED_SOUND_KEY = 'card_hub_sound_v1';
 
+  const manifestEl = document.querySelector('link[rel="manifest"]');
+  const HUB_ROOT = (() => {
+    try {
+      if (manifestEl && manifestEl.href) return new URL('./', manifestEl.href).href;
+      return new URL('./', window.location.href).href;
+    } catch (e) {
+      return './';
+    }
+  })();
+
   const GAME_URLS = {
-    guandan: './games/guandan.html',
-    shuangsheng: './games/shuangsheng.html'
+    guandan: new URL('games/guandan.html', HUB_ROOT).href,
+    shuangsheng: new URL('games/shuangsheng.html', HUB_ROOT).href
   };
 
   const frames = {

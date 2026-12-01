@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-card-hub-pwa-v4';
+const CACHE_NAME = 'offline-card-hub-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -25,7 +25,7 @@ function isValidResponse(reqUrl, resp) {
   return true;
 }
 
-function fetchWithTimeout(request, timeoutMs = 1500) {
+function fetchWithTimeout(request, timeoutMs = 2500) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   return fetch(request, controller ? { signal: controller.signal } : undefined)
@@ -36,7 +36,9 @@ function fetchWithTimeout(request, timeoutMs = 1500) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -59,25 +61,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      caches.match('./index.html').then((cached) => {
-        if (cached) return cached;
-        return fetchWithTimeout(event.request, 1500)
-          .then((resp) => {
-            if (isValidResponse(url, resp)) {
-              const copy = resp.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-            }
-            return resp;
-          })
-          .catch(() => caches.match('./index.html'));
-      })
-    );
-    return;
-  }
-
-  // Cache-First with safe network fallback for precached static assets
+  // Always match the exact requested URL in cache first (handles both top-level and iframe navigations)
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
@@ -89,7 +73,13 @@ self.addEventListener('fetch', (event) => {
           }
           return resp;
         })
-        .catch(() => caches.match('./index.html'));
+        .catch(() => {
+          // Only fall back to index.html for top-level document navigations, never iframes or assets
+          if (event.request.mode === 'navigate' && event.request.destination === 'document') {
+            return caches.match('./index.html');
+          }
+          return Response.error();
+        });
     })
   );
 });

@@ -1,8 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GD = require('../shared/guandan-engine.js');
 const SS = require('../shared/shuangsheng-engine.js');
 
@@ -224,3 +229,77 @@ describe('Shuangsheng Rules Engine', () => {
     assert.equal(win.winIsRuff, true);
   });
 });
+
+describe('Service Worker Fetch Routing', () => {
+  it('returns cached game HTML for iframe navigations instead of hijacking to index.html', async () => {
+    const swCode = fs.readFileSync(path.resolve(__dirname, '../sw.js'), 'utf8');
+    const cacheStore = new Map([
+      ['https://cyc-sync.github.io/card-hub/index.html', 'HUB_HTML'],
+      ['https://cyc-sync.github.io/card-hub/', 'HUB_HTML'],
+      ['https://cyc-sync.github.io/card-hub/games/guandan.html', 'GUANDAN_HTML'],
+      ['https://cyc-sync.github.io/card-hub/games/shuangsheng.html', 'SHUANGSHENG_HTML']
+    ]);
+
+    const listeners = {};
+    const context = {
+      URL,
+      Request: class MockRequest {
+        constructor(url) { this.url = url; }
+      },
+      Response: { error: () => 'NETWORK_ERROR' },
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      fetch: async () => { throw new Error('offline'); },
+      caches: {
+        match: async (req) => {
+          const rawUrl = typeof req === 'string' ? req : req.url;
+          const resolved = new URL(rawUrl, 'https://cyc-sync.github.io/card-hub/').href;
+          return cacheStore.get(resolved) || undefined;
+        },
+        open: async () => ({ put: async () => {}, addAll: async () => {} }),
+        keys: async () => []
+      },
+      self: {
+        location: { origin: 'https://cyc-sync.github.io', href: 'https://cyc-sync.github.io/card-hub/sw.js' },
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        skipWaiting: () => {},
+        clients: { claim: async () => {} }
+      }
+    };
+    vm.runInNewContext(swCode, context);
+
+    async function simulateFetch(url, mode, destination) {
+      let resultPromise = null;
+      listeners.fetch({
+        request: { url, method: 'GET', mode, destination },
+        respondWith: (p) => { resultPromise = p; }
+      });
+      return resultPromise;
+    }
+
+    assert.equal(
+      await simulateFetch('https://cyc-sync.github.io/card-hub/games/guandan.html', 'navigate', 'iframe'),
+      'GUANDAN_HTML'
+    );
+    assert.equal(
+      await simulateFetch('https://cyc-sync.github.io/card-hub/games/shuangsheng.html', 'navigate', 'iframe'),
+      'SHUANGSHENG_HTML'
+    );
+    assert.equal(
+      await simulateFetch('https://cyc-sync.github.io/card-hub/', 'navigate', 'document'),
+      'HUB_HTML'
+    );
+    // Uncached iframe navigation offline must NOT fall back to HUB_HTML (which caused recursive 404)
+    assert.equal(
+      await simulateFetch('https://cyc-sync.github.io/card-hub/games/unknown.html', 'navigate', 'iframe'),
+      'NETWORK_ERROR'
+    );
+    // Uncached top-level document navigation offline falls back to HUB_HTML
+    assert.equal(
+      await simulateFetch('https://cyc-sync.github.io/card-hub/deep-link', 'navigate', 'document'),
+      'HUB_HTML'
+    );
+  });
+});
+
