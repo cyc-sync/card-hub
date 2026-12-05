@@ -58,6 +58,10 @@
       return enabled;
     },
     select() { tone(520, 0.045, 'triangle', 0.05); },
+    turn() {
+      tone(620, 0.06, 'sine', 0.045, 0);
+      tone(784, 0.08, 'sine', 0.045, 0.065);
+    },
     play() {
       tone(290, 0.06, 'triangle', 0.085, 0);
       tone(430, 0.05, 'sine', 0.058, 0.03);

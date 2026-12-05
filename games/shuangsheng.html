@@ -154,19 +154,35 @@
   .seat-north { grid-column: 2; grid-row: 1; flex-direction: row; gap: 12px; align-items: flex-start; padding-top: 4px; }
   .seat-west  { grid-column: 1; grid-row: 2; justify-content: center; align-items: flex-start; padding-left: 2px; }
   .seat-east  { grid-column: 3; grid-row: 2; justify-content: center; align-items: flex-end; padding-right: 2px; }
-  .seat-south { grid-column: 1 / 4; grid-row: 3; justify-content: flex-end; align-items: center; position: relative; }
+  .seat-south { grid-column: 1 / 4; grid-row: 3; justify-content: flex-end; align-items: center; position: relative; transition: box-shadow 0.2s; }
+  .seat-south.my-turn { box-shadow: inset 0 2px 0 rgba(245,197,66,0.58); }
 
   .avatar-card {
     background: rgba(8, 22, 16, 0.82);
     border: 1.5px solid rgba(255,255,255,0.14);
     border-radius: 12px; padding: 7px 10px; min-width: 96px;
     text-align: center; position: relative;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
   .avatar-card.turn-active {
     border-color: var(--gold);
-    box-shadow: 0 0 0 2px rgba(245,197,66,0.28), 0 0 18px rgba(245,197,66,0.35);
+    box-shadow: 0 0 0 2.5px rgba(245,197,66,0.45), 0 0 22px rgba(245,197,66,0.5);
+    animation: turnPulse 1.3s ease-in-out infinite;
   }
+  @keyframes turnPulse {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(245,197,66,0.4), 0 0 16px rgba(245,197,66,0.4); }
+    50% { box-shadow: 0 0 0 4px rgba(245,197,66,0.68), 0 0 26px rgba(245,197,66,0.68); }
+  }
+  .turn-chip {
+    display: none;
+    position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(180deg, #fde047, #eab308);
+    color: #1f1403; font-size: 9.5px; font-weight: 900;
+    padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    z-index: 4;
+  }
+  .avatar-card.turn-active .turn-chip { display: inline-block; }
   .avatar-card.team-us { border-left: 3px solid #38bdf8; }
   .avatar-card.team-opp { border-left: 3px solid #f87171; }
   .seat-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; }
@@ -266,13 +282,27 @@
     opacity: 0.92;
   }
   .trick-meta-pill {
-    background: rgba(6, 18, 13, 0.72);
-    border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 999px; padding: 3px 11px;
-    font-size: 11px; font-weight: 700; color: #cde2d6;
+    background: rgba(6, 18, 13, 0.78);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 999px; padding: 4px 12px;
+    font-size: 11.5px; font-weight: 800; color: #cde2d6;
     white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.32);
+    transition: background 0.18s, border-color 0.18s, color 0.18s, box-shadow 0.18s;
   }
   .trick-meta-pill strong { color: var(--gold); }
+  .trick-meta-pill.is-my-turn {
+    background: linear-gradient(135deg, rgba(245,197,66,0.95), rgba(217,119,6,0.95));
+    border-color: #fef08a; color: #1c1002;
+    box-shadow: 0 4px 18px rgba(245,197,66,0.5);
+  }
+  .trick-meta-pill.is-my-turn strong { color: #7c2d12; }
+  .trick-meta-pill.is-teammate {
+    border-color: rgba(56,189,248,0.6); color: #bae6fd;
+  }
+  .trick-meta-pill.is-opp {
+    border-color: rgba(248,113,113,0.5); color: #fecaca;
+  }
 
   /* Center Banner Toast */
   .center-banner {
@@ -457,8 +487,9 @@
     display: flex; align-items: center; gap: 6px;
   }
   .my-badge.turn-active {
-    border-color: var(--gold);
-    box-shadow: 0 0 14px rgba(245,197,66,0.42);
+    background: linear-gradient(135deg, rgba(245,197,66,0.92), rgba(217,119,6,0.88));
+    border-color: #fef08a; color: #1c1002;
+    box-shadow: 0 0 16px rgba(245,197,66,0.55);
   }
   .my-banker-pill {
     background: linear-gradient(135deg, #f5c542, #d97706);
@@ -718,6 +749,7 @@
     <!-- North: Partner (Seat 2) -->
     <section class="seat seat-north">
       <div class="avatar-card team-us" id="seatCard2">
+        <span class="turn-chip">出牌中</span>
         <div class="seat-name">队友·北 <span class="skill-tag sk-3" id="skillTag2">老手</span></div>
         <div class="card-count-badge">剩 <span class="card-count-num" id="cnt2">0</span> 张</div>
         <div class="banker-badge" id="bankerBadge2">庄家</div>
@@ -728,6 +760,7 @@
     <!-- West: Opponent Left (Seat 3) -->
     <section class="seat seat-west">
       <div class="avatar-card team-opp" id="seatCard3">
+        <span class="turn-chip">出牌中</span>
         <div class="seat-name">对手·西 <span class="skill-tag sk-3" id="skillTag3">老手</span></div>
         <div class="card-count-badge">剩 <span class="card-count-num" id="cnt3">0</span> 张</div>
         <div class="banker-badge" id="bankerBadge3">庄家</div>
@@ -750,6 +783,7 @@
     <!-- East: Opponent Right (Seat 1) -->
     <section class="seat seat-east">
       <div class="avatar-card team-opp" id="seatCard1">
+        <span class="turn-chip">出牌中</span>
         <div class="seat-name">对手·东 <span class="skill-tag sk-3" id="skillTag1">老手</span></div>
         <div class="card-count-badge">剩 <span class="card-count-num" id="cnt1">0</span> 张</div>
         <div class="banker-badge" id="bankerBadge1">庄家</div>
@@ -2207,7 +2241,24 @@
     document.getElementById('btnKittyPeek').disabled = !(state.banker === 0 && (state.phase === 'PLAYING' || state.phase === 'ROUND_END') && state.bottomCards.length === 8);
   }
 
+  let prevTurnNotified = -1;
+  let prevPhaseNotified = '';
+
   function renderSeats() {
+    const isMyTurnNow = state.phase === 'PLAYING' && state.turn === 0;
+    const isMyBuryNow = state.phase === 'BURYING' && state.banker === 0;
+    if ((isMyTurnNow && prevTurnNotified !== -1 && (prevTurnNotified !== 0 || prevPhaseNotified !== 'PLAYING')) ||
+        (isMyBuryNow && prevPhaseNotified !== 'BURYING' && prevPhaseNotified !== '')) {
+      Sound.turn();
+    }
+    prevTurnNotified = state.turn;
+    prevPhaseNotified = state.phase;
+
+    const southSeatEl = document.querySelector('.seat-south');
+    if (southSeatEl) {
+      southSeatEl.classList.toggle('my-turn', isMyTurnNow || isMyBuryNow);
+    }
+
     for (let s = 0; s < 4; s++) {
       const cntEl = document.getElementById(`cnt${s}`);
       if (cntEl) cntEl.textContent = state.hands[s].length;
@@ -2216,6 +2267,8 @@
       if (cardEl) {
         const isActive = (state.phase === 'PLAYING' && state.turn === s) || (state.phase === 'BURYING' && state.banker === s);
         cardEl.classList.toggle('turn-active', isActive);
+        const chipEl = cardEl.querySelector('.turn-chip');
+        if (chipEl) chipEl.textContent = state.phase === 'BURYING' ? '扣底中' : '出牌中';
       }
       const bEl = document.getElementById(`bankerBadge${s}`);
       if (bEl) bEl.classList.toggle('show', state.banker === s);
@@ -2237,6 +2290,7 @@
 
   function renderCenterArena() {
     const metaEl = document.getElementById('trickMetaPill');
+    metaEl.className = 'trick-meta-pill';
     if (state.phase === 'DEALING') {
       metaEl.innerHTML = `第 <strong>${state.roundNum}</strong> 局 · 正在发牌 (${state.dealIdx}/25)`;
     } else if (state.phase === 'BIDDING') {
@@ -2245,13 +2299,37 @@
         : '暂无人亮主（将翻底定主）';
       metaEl.innerHTML = `亮主/反主阶段 · <strong>${bidTxt}</strong>`;
     } else if (state.phase === 'BURYING') {
-      metaEl.innerHTML = `<strong>${SEAT_NAMES[state.banker]}</strong> 扣底中（选 8 张埋底）`;
+      if (state.banker === 0) {
+        metaEl.classList.add('is-my-turn');
+        metaEl.innerHTML = `👇 你是庄家 · 请选 <strong>8 张牌扣底</strong>`;
+      } else {
+        const arrows = { 1: '👉', 2: '👆', 3: '👈' };
+        const bName = (state.banker === 2 && isLanActive()) ? (isLanHost() ? '联机队友' : '联机房主') : SEAT_NAMES[state.banker];
+        metaEl.classList.add(state.banker === 2 ? 'is-teammate' : 'is-opp');
+        metaEl.innerHTML = `${arrows[state.banker] || ''} <strong>${bName}</strong> 扣底中…`;
+      }
     } else if (state.phase === 'PLAYING') {
       const tablePts = state.trickPlays.reduce((acc, p) => acc + sumPoints(p.cards), 0);
-      const leadTxt = state.trickPlays.length
-        ? `首出: <strong>${SUIT_NAME[state.trickPlays[0].logicalSuit]}</strong>`
-        : `轮到 <strong>${SEAT_NAMES[state.turn]}</strong> 领出`;
-      metaEl.innerHTML = `第 ${state.trickNum}/25 轮 · ${leadTxt}${tablePts > 0 ? ` · 本轮 <strong>${tablePts}分</strong>` : ''}`;
+      const ptsTxt = tablePts > 0 ? ` · 本轮 ${tablePts}分` : '';
+      if (state.turn === 0) {
+        metaEl.classList.add('is-my-turn');
+        if (state.trickPlays.length === 0) {
+          metaEl.innerHTML = `👇 轮到你领出 · 第 ${state.trickNum}/25 轮`;
+        } else {
+          const lead = state.trickPlays[0];
+          const needCnt = lead.cards.length;
+          const leadSuitName = lead.logicalSuit === 'TRUMP' ? '主牌' : `${SUIT_SYM[lead.logicalSuit]}${SUIT_NAME[lead.logicalSuit]}`;
+          const hasLeadSuit = state.hands[0].some(c => getLogicalSuit(c, state.levelRank, state.trumpSuit) === lead.logicalSuit);
+          metaEl.innerHTML = hasLeadSuit
+            ? `👇 轮到你 · 需跟 <strong>${leadSuitName} (${needCnt}张)</strong>${ptsTxt}`
+            : `👇 轮到你 · 无${leadSuitName}，可垫牌/主毙 (${needCnt}张)${ptsTxt}`;
+        }
+      } else {
+        const arrows = { 1: '👉', 2: '👆', 3: '👈' };
+        const seatLabel = (state.turn === 2 && isLanActive()) ? (isLanHost() ? '联机队友' : '联机房主') : SEAT_NAMES[state.turn];
+        metaEl.classList.add(state.turn === 2 ? 'is-teammate' : 'is-opp');
+        metaEl.innerHTML = `${arrows[state.turn] || ''} ${seatLabel} 出牌中 · 第 ${state.trickNum}/25 轮${ptsTxt}`;
+      }
     } else {
       metaEl.innerHTML = `第 <strong>${state.roundNum}</strong> 局结算`;
     }

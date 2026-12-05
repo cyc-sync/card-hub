@@ -152,7 +152,8 @@
   .seat-north { grid-column: 2; grid-row: 1; flex-direction: row; gap: 12px; align-items: flex-start; padding-top: 4px; }
   .seat-west  { grid-column: 1; grid-row: 2; justify-content: center; align-items: flex-start; padding-left: 2px; }
   .seat-east  { grid-column: 3; grid-row: 2; justify-content: center; align-items: flex-end; padding-right: 2px; }
-  .seat-south { grid-column: 1 / 4; grid-row: 3; justify-content: flex-end; align-items: center; position: relative; }
+  .seat-south { grid-column: 1 / 4; grid-row: 3; justify-content: flex-end; align-items: center; position: relative; transition: box-shadow 0.2s; }
+  .seat-south.my-turn { box-shadow: inset 0 2px 0 rgba(245,197,66,0.58); }
 
   .avatar-card {
     background: rgba(8, 22, 16, 0.8);
@@ -162,11 +163,35 @@
     min-width: 96px;
     text-align: center;
     position: relative;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
   .avatar-card.turn-active {
     border-color: var(--gold);
-    box-shadow: 0 0 0 2px rgba(245,197,66,0.28), 0 0 18px rgba(245,197,66,0.35);
+    box-shadow: 0 0 0 2.5px rgba(245,197,66,0.45), 0 0 22px rgba(245,197,66,0.5);
+    animation: turnPulse 1.3s ease-in-out infinite;
+  }
+  @keyframes turnPulse {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(245,197,66,0.4), 0 0 16px rgba(245,197,66,0.4); }
+    50% { box-shadow: 0 0 0 4px rgba(245,197,66,0.68), 0 0 26px rgba(245,197,66,0.68); }
+  }
+  .turn-chip {
+    display: none;
+    position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(180deg, #fde047, #eab308);
+    color: #1f1403; font-size: 9.5px; font-weight: 900;
+    padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    z-index: 4;
+  }
+  .avatar-card.turn-active .turn-chip { display: inline-block; }
+  .warn-cards-pill {
+    display: inline-block;
+    margin-left: 3px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ef4444, #b91c1c);
+    color: #fff; font-size: 9.5px; font-weight: 900;
+    animation: pulseDanger 1s infinite;
   }
   .avatar-card.team-us { border-left: 3px solid #38bdf8; }
   .avatar-card.team-opp { border-left: 3px solid #f87171; }
@@ -239,6 +264,36 @@
     position: absolute;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     pointer-events: none;
+    transition: opacity 0.16s;
+  }
+  .play-zone.dimmed-zone { opacity: 0.56; }
+  .turn-compass {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9; pointer-events: none;
+    background: rgba(6, 18, 13, 0.78);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 999px;
+    padding: 4px 13px;
+    font-size: 11.5px; font-weight: 800; color: #d1e3d8;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    transition: background 0.18s, border-color 0.18s, color 0.18s, box-shadow 0.18s;
+  }
+  .turn-compass.is-my-turn {
+    background: linear-gradient(135deg, rgba(245,197,66,0.95), rgba(217,119,6,0.95));
+    border-color: #fef08a; color: #1c1002;
+    box-shadow: 0 4px 18px rgba(245,197,66,0.5);
+  }
+  .turn-compass.is-my-turn.is-cant-beat {
+    background: linear-gradient(135deg, rgba(251,146,60,0.92), rgba(194,65,12,0.92));
+    border-color: #fed7aa; color: #fff;
+  }
+  .turn-compass.is-teammate {
+    border-color: rgba(56,189,248,0.6); color: #bae6fd;
+  }
+  .turn-compass.is-opp {
+    border-color: rgba(248,113,113,0.5); color: #fecaca;
   }
   .zone-north { top: 4px; left: 50%; transform: translateX(-50%); }
   .zone-west  { left: 6px; top: 50%; transform: translateY(-50%); align-items: flex-start; }
@@ -281,6 +336,11 @@
     background: linear-gradient(90deg, #dc2626, #ea580c);
     color: #fff;
     box-shadow: 0 0 12px rgba(239,68,68,0.65);
+  }
+  .play-type-tag.ctrl-tag {
+    background: linear-gradient(90deg, #eab308, #ca8a04);
+    color: #1c1202; font-weight: 800;
+    box-shadow: 0 0 10px rgba(245,197,66,0.5);
   }
 
   /* Center Banner Toast */
@@ -328,6 +388,11 @@
     background: rgba(255,255,255,0.14);
     color: #f0f5f2;
     border: 1px solid rgba(255,255,255,0.2);
+  }
+  .btn-pass.cant-beat {
+    background: linear-gradient(180deg, #fb923c, #c2410c);
+    color: #fff; border-color: #fdba74;
+    box-shadow: 0 3px 12px rgba(234,88,12,0.42);
   }
   .btn-hint {
     background: linear-gradient(180deg, #38bdf8, #0284c7);
@@ -601,8 +666,9 @@
     display: flex; align-items: center; gap: 6px;
   }
   .my-badge.turn-active {
-    border-color: var(--gold);
-    box-shadow: 0 0 14px rgba(245,197,66,0.4);
+    background: linear-gradient(135deg, rgba(245,197,66,0.92), rgba(217,119,6,0.88));
+    border-color: #fef08a; color: #1c1002;
+    box-shadow: 0 0 16px rgba(245,197,66,0.55);
   }
 
   /* Modals */
@@ -893,8 +959,9 @@
     <!-- North: Partner (Seat 2) -->
     <section class="seat seat-north">
       <div class="avatar-card team-us" id="seatCard2">
+        <span class="turn-chip">出牌中</span>
         <div class="seat-name">队友·北 <span class="skill-tag sk-3" id="skillTag2">老手</span></div>
-        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt2">27</span> 张</div>
+        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt2">27</span> 张<span class="warn-cards-pill" id="warnCards2" style="display:none"></span></div>
         <div class="rank-badge" id="rankBadge2" style="display:none"></div>
       </div>
       <div class="ai-bubble" id="bubble2"></div>
@@ -903,8 +970,9 @@
     <!-- West: Opponent Left (Seat 3) -->
     <section class="seat seat-west">
       <div class="avatar-card team-opp" id="seatCard3">
+        <span class="turn-chip">出牌中</span>
         <div class="seat-name">对手·西 <span class="skill-tag sk-3" id="skillTag3">老手</span></div>
-        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt3">27</span> 张</div>
+        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt3">27</span> 张<span class="warn-cards-pill" id="warnCards3" style="display:none"></span></div>
         <div class="rank-badge" id="rankBadge3" style="display:none"></div>
       </div>
       <div class="ai-bubble" id="bubble3"></div>
@@ -912,6 +980,7 @@
 
     <!-- Center Play Zones -->
     <section class="center-arena">
+      <div class="turn-compass" id="turnCompass"></div>
       <div class="play-zone zone-north" id="zone2"></div>
       <div class="play-zone zone-west" id="zone3"></div>
       <div class="play-zone zone-east" id="zone1"></div>
@@ -922,8 +991,9 @@
     <!-- East: Opponent Right (Seat 1) -->
     <section class="seat seat-east">
       <div class="avatar-card team-opp" id="seatCard1">
+        <span class="turn-chip">出牌中</span>
         <div class="seat-name">对手·东 <span class="skill-tag sk-3" id="skillTag1">老手</span></div>
-        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt1">27</span> 张</div>
+        <div class="card-count-badge">剩 <span class="card-count-num" id="cnt1">27</span> 张<span class="warn-cards-pill" id="warnCards1" style="display:none"></span></div>
         <div class="rank-badge" id="rankBadge1" style="display:none"></div>
       </div>
       <div class="ai-bubble" id="bubble1"></div>
@@ -2600,6 +2670,22 @@
   /* =========================================================================
    * 8. RENDERING PIPELINE
    * ========================================================================= */
+  let cachedCanBeatKey = '';
+  let cachedCanBeatVal = true;
+  function canHumanBeatCurrent() {
+    if (state.phase !== 'PLAYING' || state.turn !== 0) return true;
+    if (!state.currentPlay || state.lastPlaySeat === 0) return true;
+    const key = `${state.roundNum}|${state.turn}|${state.lastPlaySeat}|${state.hands[0].length}|${state.currentPlay.label}:${state.currentPlay.power}`;
+    if (key !== cachedCanBeatKey) {
+      cachedCanBeatKey = key;
+      cachedCanBeatVal = generateCandidates(state.hands[0], state.currentPlay, state.levelRank, true).length > 0;
+    }
+    return cachedCanBeatVal;
+  }
+
+  let prevTurnNotified = -1;
+  let prevPhaseNotified = '';
+
   function renderAll() {
     // Top HUD
     document.getElementById('lvlUsText').textContent = RANK_LABELS[state.ourLevel] || 'A';
@@ -2608,6 +2694,18 @@
     document.getElementById('badgeOpp').classList.toggle('active-lvl', state.defendingTeam === 1);
     document.getElementById('roundNumPill').textContent = `第 ${state.roundNum} 局`;
 
+    // Gentle turn chime when it becomes human's turn to play
+    if (state.phase === 'PLAYING' && state.turn === 0 && prevTurnNotified !== -1 && (prevTurnNotified !== 0 || prevPhaseNotified !== 'PLAYING')) {
+      Sound.turn();
+    }
+    prevTurnNotified = state.turn;
+    prevPhaseNotified = state.phase;
+
+    const southSeatEl = document.querySelector('.seat-south');
+    if (southSeatEl) {
+      southSeatEl.classList.toggle('my-turn', (state.phase === 'PLAYING' && state.turn === 0) || state.phase === 'TRIBUTE_RETURN');
+    }
+
     // Seats
     for (let s = 0; s < 4; s++) {
       const cntEl = document.getElementById('cnt' + s);
@@ -2615,6 +2713,15 @@
       if (cntEl) {
         cntEl.textContent = n;
         cntEl.classList.toggle('danger', n > 0 && n <= 5);
+      }
+      const warnEl = document.getElementById('warnCards' + s);
+      if (warnEl) {
+        if (state.phase === 'PLAYING' && (n === 1 || n === 2)) {
+          warnEl.textContent = n === 1 ? '报单!' : '报双!';
+          warnEl.style.display = 'inline-block';
+        } else {
+          warnEl.style.display = 'none';
+        }
       }
       const cardEl = document.getElementById('seatCard' + s);
       if (cardEl) {
@@ -2643,12 +2750,52 @@
       }
     }
 
+    // Center Turn Compass
+    const compassEl = document.getElementById('turnCompass');
+    if (compassEl) {
+      compassEl.className = 'turn-compass';
+      if (state.phase === 'ROUND_OVER') {
+        compassEl.style.display = 'none';
+      } else {
+        compassEl.style.display = '';
+        if (state.phase === 'TRIBUTE_RETURN') {
+          compassEl.classList.add('is-my-turn');
+          compassEl.textContent = '👇 请选 1 张牌还贡';
+        } else if (state.phase === 'TRIBUTE_WAIT') {
+          compassEl.classList.add('is-teammate');
+          compassEl.textContent = '⏳ 等待队友完成还贡…';
+        } else if (state.turn === 0) {
+          compassEl.classList.add('is-my-turn');
+          const mustLeadNow = !state.currentPlay || state.lastPlaySeat === 0;
+          if (mustLeadNow) {
+            compassEl.textContent = '👇 轮到你 · 自由领出';
+          } else if (!canHumanBeatCurrent()) {
+            compassEl.classList.add('is-cant-beat');
+            compassEl.textContent = '👇 轮到你 · 要不起';
+          } else {
+            const ctrlName = (state.lastPlaySeat === 2 && isLanActive()) ? (isLanHost() ? '联机队友' : '联机房主') : SEAT_NAMES[state.lastPlaySeat];
+            compassEl.textContent = `👇 轮到你 · 压 ${ctrlName} 的 ${state.currentPlay.label}`;
+          }
+        } else {
+          const arrows = { 1: '👉', 2: '👆', 3: '👈' };
+          const seatLabel = (state.turn === 2 && isLanActive()) ? (isLanHost() ? '联机队友' : '联机房主') : SEAT_NAMES[state.turn];
+          compassEl.classList.add(state.turn === 2 ? 'is-teammate' : 'is-opp');
+          compassEl.textContent = `${arrows[state.turn] || ''} ${seatLabel} 出牌中`;
+        }
+      }
+    }
+
     // Play zones
     for (let s = 0; s < 4; s++) {
       const z = document.getElementById('zone' + s);
       z.innerHTML = '';
+      z.classList.remove('dimmed-zone');
       const entry = state.lastPlaysBySeat[s];
       if (!entry) continue;
+      const isController = !!(state.currentPlay && entry.type === 'PLAY' && s === state.lastPlaySeat);
+      if (state.currentPlay && !isController) {
+        z.classList.add('dimmed-zone');
+      }
       if (entry.type === 'PASS') {
         z.innerHTML = `<div class="pass-pill">不出</div>`;
       } else if (entry.type === 'PLAY') {
@@ -2657,8 +2804,8 @@
         entry.play.cards.forEach(c => row.appendChild(renderCardEl(c, true)));
         z.appendChild(row);
         const tag = document.createElement('div');
-        tag.className = 'play-type-tag' + (entry.play.bombTier > 0 ? ' bomb-tag' : '');
-        tag.textContent = entry.play.label;
+        tag.className = 'play-type-tag' + (entry.play.bombTier > 0 ? ' bomb-tag' : (isController ? ' ctrl-tag' : ''));
+        tag.textContent = (isController ? '★ 最大 · ' : '') + entry.play.label;
         z.appendChild(tag);
       }
     }
@@ -3114,6 +3261,8 @@
       ? (canPlayNow ? ('出 ' + parsed.label) : (parsed ? '压不住' : '牌型不合法'))
       : '出牌';
 
+    const cantBeatNow = isMyTurn && !mustLead && !canHumanBeatCurrent();
+
     bar.innerHTML = `
       <button class="btn btn-sub" id="btnLayout">${state.layoutMode === 'column' ? '竖排' : '横排'}</button>
       <button class="btn btn-sub" id="btnSort">${sortLabel}</button>
@@ -3121,7 +3270,7 @@
       ${sfBtnHtml}
       ${wildBtnHtml}
       <button class="btn btn-sub" id="btnClearSel" ${state.selectedIds.size === 0 ? 'disabled' : ''}>取消(${state.selectedIds.size})</button>
-      <button class="btn btn-pass" id="btnPass" ${(!isMyTurn || mustLead) ? 'disabled' : ''}>不出</button>
+      <button class="btn btn-pass${cantBeatNow ? ' cant-beat' : ''}" id="btnPass" ${(!isMyTurn || mustLead) ? 'disabled' : ''}>${cantBeatNow ? '要不起 (不出)' : '不出'}</button>
       <button class="btn btn-hint" id="btnHint" ${!isMyTurn ? 'disabled' : ''}>提示</button>
       <button class="btn btn-play" id="btnPlay" ${!canPlayNow ? 'disabled' : ''}>${playBtnLabel}</button>
     `;
