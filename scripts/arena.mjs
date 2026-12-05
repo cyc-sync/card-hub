@@ -111,7 +111,7 @@ const teamOf = (s) => s % 2;
 /** Greedy rule baseline: cheapest legal play, pass on partner, bomb last. */
 function legacyDecide({ hand, target, levelRank, seat, lastPlaySeat, hands }) {
   const levelChar = AI.RANK_CHAR[levelRank];
-  const targetDz = target ? AI.playToAction(target) : null;
+  const targetDz = target ? AI.playToAction(target, levelRank) : null;
   const list = Actions.legalActions(hand.map(AI.cardToStr), levelChar, targetDz);
   const options = [];
   for (const action of list) {
@@ -198,14 +198,14 @@ function playDeal(dealSeed, level, tiers, rng) {
         Math.random = savedRandom;
       }
       decision.observerState = null;
-      decision.action = decision.play ? AI.playToAction(decision.play) : Actions.passAction();
+      decision.action = decision.play ? AI.playToAction(decision.play, level) : Actions.passAction();
     } else if (tier === 'greedy') {
       decision = legacyDecide({
         hand, target: currentPlay, levelRank: level, seat: turn,
         lastPlaySeat, hands
       });
       decision.observerState = null;
-      decision.action = decision.play ? AI.playToAction(decision.play) : Actions.passAction();
+      decision.action = decision.play ? AI.playToAction(decision.play, level) : Actions.passAction();
     } else {
       const numCardsLeft = hands.map((h) => h.length);
       decision = AI.decide({
@@ -244,7 +244,7 @@ function playDeal(dealSeed, level, tiers, rng) {
       currentPlay = decision.play;
       lastPlaySeat = turn;
       passCount = 0;
-      trace.push([turn, AI.playToAction(decision.play)]);
+      trace.push([turn, AI.playToAction(decision.play, level)]);
       if (hands[turn].length === 0 && !finishOrder.includes(turn)) finishOrder.push(turn);
       if (roundOver()) break;
     } else {

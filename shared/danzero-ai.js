@@ -54,9 +54,9 @@
       // Tier strength comes from the combination, not from tau alone: a wide
       // top-K plus a big epsilon mistake rate is what makes 新手 weaker than
       // 普通 even though 新手 uses the lower temperature.
-      1: { name: '新手', tau: 0.10, topK: 8, epsilon: 0.25, winRate: 0.16 },
-      2: { name: '普通', tau: 0.12, topK: 5, epsilon: 0.10, winRate: 0.29 },
-      3: { name: '老手', tau: 0.08, topK: 3, epsilon: 0.03, winRate: 0.41 },
+      1: { name: '新手', tau: 0.10, topK: 8, epsilon: 0.25, winRate: 0.1475 },
+      2: { name: '普通', tau: 0.12, topK: 5, epsilon: 0.10, winRate: 0.3125 },
+      3: { name: '老手', tau: 0.08, topK: 3, epsilon: 0.03, winRate: 0.4075 },
       4: { name: '大师', tau: 0, topK: 1, epsilon: 0, winRate: 0.5 }
     };
     // Measured 2026-12-05 with scripts/calibrate.mjs (see the table in README).
@@ -70,7 +70,7 @@
     }
 
     /** Engine play -> DanZero action [type, keyRank, cards]. */
-    function playToAction(play) {
+    function playToAction(play, levelRank) {
       if (!play) return null;
       const type = TYPE_TO_DZ[play.type] || 'Single';
       const cards = play.cards.map(cardToStr);
@@ -83,10 +83,19 @@
       } else if (play.type === 'TUBE' || play.type === 'PLATE') {
         keyRank = RANK_CHAR[play.power] || 'A';
       } else {
-        // same-rank combos are keyed by the natural rank of the cards
-        keyRank = cards[0][cards[0].length - 1];
-        if (cards[0] === 'SB') keyRank = 'B';
-        else if (cards[0] === 'HR') keyRank = 'R';
+        // Derive canonical keyRank from play.power + levelRank so card ordering
+        // (e.g. leading wildcard or pair-before-triple in FullHouse) never skews it.
+        if (play.power === 17) keyRank = 'R';
+        else if (play.power === 16) keyRank = 'B';
+        else if (play.power === 15 && levelRank != null && RANK_CHAR[levelRank]) {
+          keyRank = RANK_CHAR[levelRank];
+        } else if (RANK_CHAR[play.power]) {
+          keyRank = RANK_CHAR[play.power];
+        } else {
+          keyRank = cards[0][cards[0].length - 1];
+          if (cards[0] === 'SB') keyRank = 'B';
+          else if (cards[0] === 'HR') keyRank = 'R';
+        }
       }
       return [type, keyRank, cards];
     }
@@ -204,7 +213,7 @@
       if (!ensureReady()) throw new Error('danzero-ai: weights not loaded');
 
       const handStrs = p.hand.map(cardToStr);
-      const targetDz = p.target ? playToAction(p.target) : null;
+      const targetDz = p.target ? playToAction(p.target, levelRank) : null;
 
       // Empty hand (wind-follow turn): nothing to decide.
       if (p.hand.length === 0) {

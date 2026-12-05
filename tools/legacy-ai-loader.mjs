@@ -19,16 +19,16 @@ export function loadLegacyAI(root = path.resolve(import.meta.dirname, '..')) {
   const file = path.join(root, 'games', 'guandan.html');
   const html = fs.readFileSync(file, 'utf8');
 
-  const startMarker = 'const {\n    SUITS, RANK_LABELS';
-  const endMarker = '\n  const state = {';
-  const start = html.indexOf(startMarker);
-  if (start < 0) {
+  const startMatch = /const \{\r?\n    SUITS, RANK_LABELS/.exec(html);
+  if (!startMatch) {
     throw new Error('legacy-ai-loader: could not find the constants block in guandan.html');
   }
-  const end = html.indexOf(endMarker, start);
-  if (end < 0) {
+  const start = startMatch.index;
+  const endMatch = /\r?\n  const state = \{/.exec(html.slice(start));
+  if (!endMatch) {
     throw new Error('legacy-ai-loader: could not find the game state block in guandan.html');
   }
+  const end = start + endMatch.index;
   const src = html.slice(start, end);
   for (const forbidden of ['document.', 'localStorage', 'navigator.', 'requestAnimationFrame']) {
     if (src.includes(forbidden)) {

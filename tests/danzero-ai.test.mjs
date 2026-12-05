@@ -112,7 +112,7 @@ function playDeal(seed, level, tiers) {
       currentPlay = decision.play;
       lastPlaySeat = turn;
       passCount = 0;
-      trace.push([turn, AI.playToAction(decision.play)]);
+      trace.push([turn, AI.playToAction(decision.play, level)]);
       if (hands[turn].length === 0) finishOrder.push(turn);
       if (roundOver()) break;
     } else {
@@ -197,7 +197,7 @@ test('every tier returns a legal action, and master is deterministic given rng',
     assert.ok(d1.play, `tier ${tier} should lead something`);
     const d2 = AI.decide(Object.assign({}, params, { tier: 4, rng: makeRng(5) }));
     const d3 = AI.decide(Object.assign({}, params, { tier: 4, rng: makeRng(5) }));
-    assert.equal(AI.playToAction(d2.play).join('|'), AI.playToAction(d3.play).join('|'));
+    assert.equal(AI.playToAction(d2.play, 5).join('|'), AI.playToAction(d3.play, 5).join('|'));
   }
 });
 
@@ -214,4 +214,84 @@ test('a leading seat never gets PASS and PASS is offered when responding', () =>
   // a single ace is always beatable or not, but PASS must be present
   const resp = Actions.legalActions(handStrs, '2', ['Single', 'A', ['SA']]);
   assert.equal(resp[0][0], 'PASS', 'PASS must be the first option when responding');
+});
+
+test('playToAction derives canonical keyRank for wildcard-first and pair-first plays', () => {
+  const mk = (suit, rank, id) => ({ suit, rank, id });
+  const level = 7;
+
+  // Wildcard-first pair (H7 + S5 = Pair of 5s, not Pair of 7s)
+  const wildPair = Engine.analyzePlay([mk('H', 7, 1), mk('S', 5, 2)], level);
+  const wildPairAct = AI.playToAction(wildPair, level);
+  assert.equal(wildPairAct[0], 'Pair');
+  assert.equal(wildPairAct[1], '5');
+  const beatWildPair = Actions.legalActions(['S6', 'D6'], '7', wildPairAct);
+  assert.ok(beatWildPair.some((a) => a[0] === 'Pair' && a[1] === '6'),
+    'pair of 6s must beat wildcard-assisted pair of 5s');
+
+  // Wildcard-first bomb (H7 + 999 = 4-bomb of 9s, not 7s)
+  const wildBomb = Engine.analyzePlay(
+    [mk('H', 7, 1), mk('S', 9, 2), mk('D', 9, 3), mk('C', 9, 4)],
+    level
+  );
+  const wildBombAct = AI.playToAction(wildBomb, level);
+  assert.equal(wildBombAct[0], 'Bomb');
+  assert.equal(wildBombAct[1], '9');
+
+  // Wildcard-first fullhouse (H7 + 99 + 44 = 99944)
+  const wildFh = Engine.analyzePlay(
+    [mk('H', 7, 1), mk('S', 9, 2), mk('D', 9, 3), mk('S', 4, 4), mk('D', 4, 5)],
+    level
+  );
+  const wildFhAct = AI.playToAction(wildFh, level);
+  assert.equal(wildFhAct[0], 'ThreeWithTwo');
+  assert.equal(wildFhAct[1], '9');
+
+  // Pair-first fullhouse (55 + 333 = 33355, keyRank must be '3')
+  const pairFirstFh = Engine.analyzePlay(
+    [mk('S', 5, 1), mk('D', 5, 2), mk('S', 3, 3), mk('D', 3, 4), mk('C', 3, 5)],
+    level
+  );
+  const pairFirstAct = AI.playToAction(pairFirstFh, level);
+  assert.equal(pairFirstAct[0], 'ThreeWithTwo');
+  assert.equal(pairFirstAct[1], '3');
+  const beatFh = Actions.legalActions(['S4', 'D4', 'C4', 'S2', 'D2'], '7', pairFirstAct);
+  assert.ok(beatFh.some((a) => a[0] === 'ThreeWithTwo' && a[1] === '4'),
+    'three 4s fullhouse must beat three 3s fullhouse');
+});
+
+test('DanzeroObserver.fromJSON isolates mutable arrays from the snapshot', () => {
+  const rng = makeRng(19);
+  const deck = shuffle(createDeck(), rng);
+  const hand = deck.slice(0, 27);
+  const handStrs = hand.map(AI.cardToStr);
+  const obs = new Encoder.DanzeroObserver(1);
+  obs.observe({
+    trace: [[0, ['Single', '3', ['S3']]]],
+    actionList: Actions.legalActions(handStrs, '2', ['Single', '3', ['S3']]),
+    handCards: handStrs,
+    num_cards_left: [26, 27, 27, 27],
+    rank_list: [0, 0],
+    play_team: 0,
+    curRank: '2'
+  });
+
+  const snap = obs.toJSON();
+  const snapClone = JSON.parse(JSON.stringify(snap));
+  const restored = Encoder.DanzeroObserver.fromJSON(snap);
+  restored.observe({
+    trace: [
+      [0, ['Single', '3', ['S3']]],
+      [1, ['PASS', 'PASS', 'PASS']],
+      [2, ['Single', '4', ['S4']]]
+    ],
+    actionList: Actions.legalActions(handStrs, '2', ['Single', '4', ['S4']]),
+    handCards: handStrs,
+    num_cards_left: [0, 27, 26, 27],
+    rank_list: [0, 0],
+    play_team: 0,
+    curRank: '2'
+  });
+
+  assert.deepEqual(snap, snapClone);
 });

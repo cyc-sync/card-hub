@@ -218,13 +218,18 @@
     static fromJSON(obj) {
       const o = new DanzeroObserver(obj.seat);
       o.begin = obj.begin;
-      o.historyAction = obj.historyAction;
-      o.actionOrder = obj.actionOrder;
-      o.actionSeq = obj.actionSeq;
-      o.remaining = obj.remaining;
+      o.historyAction = {
+        0: (obj.historyAction && obj.historyAction[0]) ? obj.historyAction[0].slice() : [],
+        1: (obj.historyAction && obj.historyAction[1]) ? obj.historyAction[1].slice() : [],
+        2: (obj.historyAction && obj.historyAction[2]) ? obj.historyAction[2].slice() : [],
+        3: (obj.historyAction && obj.historyAction[3]) ? obj.historyAction[3].slice() : []
+      };
+      o.actionOrder = Array.isArray(obj.actionOrder) ? obj.actionOrder.slice() : [];
+      o.actionSeq = Array.isArray(obj.actionSeq) ? obj.actionSeq.slice() : [];
+      o.remaining = obj.remaining ? Object.assign({}, obj.remaining) : { 0: 27, 1: 27, 2: 27, 3: 27 };
       o.otherLeftHands = Int8Array.from(obj.otherLeftHands);
-      o.over = obj.over;
-      o.oppoList = obj.oppoList;
+      o.over = Array.isArray(obj.over) ? obj.over.slice() : [];
+      o.oppoList = Array.isArray(obj.oppoList) ? obj.oppoList.slice() : [];
       o.countA = obj.countA;
       o.countASelf = obj.countASelf;
       o.countAOppo = obj.countAOppo;

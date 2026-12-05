@@ -3993,7 +3993,7 @@
       return;
     }
     try {
-      state.dzTrace.push([seat, DanzeroAI.playToAction(play)]);
+      state.dzTrace.push([seat, DanzeroAI.playToAction(play, state.levelRank)]);
     } catch (e) {
       state.dzTrace.push([seat, ['PASS', 'PASS', 'PASS']]);
     }
@@ -4067,11 +4067,13 @@
     if (isLanHost() && state.turn === 2) return; // Wait for LAN teammate (Seat 2)
 
     const seat = state.turn;
-    const decision = decideAIMoveSmart(state, seat);
-    const delay = getAIDelay(!decision.play, decision.play && decision.play.bombTier > 0);
+    const delay = getAIDelay(false, false);
 
     state.aiTimer = setTimeout(() => {
+      state.aiTimer = null;
+      if (isHubPaused || state.netSuspended || isLanGuest()) return;
       if (state.phase !== 'PLAYING' || state.turn !== seat) return;
+      const decision = decideAIMoveSmart(state, seat);
       if (decision.play) executePlay(seat, decision.play, decision.thought);
       else executePass(seat, decision.thought);
     }, delay);
