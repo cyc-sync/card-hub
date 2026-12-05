@@ -353,6 +353,51 @@
     object-fit: cover; display: none;
   }
   .lan-scan-video.show { display: block; }
+  .lan-room-code-box {
+    background: rgba(4, 14, 10, 0.86);
+    border: 1.5px solid rgba(245, 197, 66, 0.55);
+    border-radius: 14px;
+    padding: 12px 16px;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 36px;
+    font-weight: 900;
+    letter-spacing: 10px;
+    padding-left: 26px;
+    color: #ffe89e;
+    user-select: text; -webkit-user-select: text;
+    box-shadow: inset 0 2px 10px rgba(0,0,0,0.4);
+  }
+  .lan-room-input {
+    width: 176px;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    padding: 8px 12px 8px 20px;
+    border-radius: 12px;
+    background: rgba(4, 14, 10, 0.9);
+    border: 1.5px solid rgba(52, 211, 153, 0.55);
+    color: #ffe89e;
+    outline: none;
+    user-select: text; -webkit-user-select: text;
+  }
+  .lan-room-input:focus { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(245,197,66,0.25); }
+  .lan-fallback-details {
+    border: 1px dashed rgba(255,255,255,0.18);
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: rgba(0,0,0,0.16);
+  }
+  .lan-fallback-details summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    color: #9db8aa;
+    list-style: none;
+  }
+  .lan-fallback-details[open] summary { color: #ffe89e; margin-bottom: 8px; }
   @media (max-width: 520px) {
     .lan-role-grid { grid-template-columns: 1fr; }
     .lan-qr-wrap canvas { width: 140px; height: 140px; }
@@ -466,18 +511,18 @@
           <button class="hub-modal-close" id="btnCloseLan" type="button">✕</button>
         </div>
         <p class="hub-modal-desc" id="lanIntroDesc">
-          两台设备连接<strong>同一 WiFi</strong>（或同一手机热点）即可点对点直连，<strong>无需服务器、断网也能连</strong>。联机后你与好友坐<strong>对家当队友</strong>，共同对抗两位 AI 对手，掼蛋与双升 80 分通用！
+          两台设备连接<strong>同一 WiFi</strong>（或同一手机热点）即可点对点直连。房主建房会生成 <strong>4 位数字房间号</strong>，队友输入这 4 位数字即可秒连坐对家，牌局数据全程局域网直连！（若彻底断外网，也可展开下方离线手动配对）
         </p>
 
         <!-- View 0: Role Picker -->
         <div id="lanViewPicker" class="lan-role-grid">
           <button class="lan-role-card" id="btnLanCreateHost" type="button">
             <span class="lan-role-title">👑 我是房主（创建房间）</span>
-            <span class="lan-role-sub">生成房间邀请码/二维码发给队友，由房主发牌与托管 AI 对手。</span>
+            <span class="lan-role-sub">生成 4 位数字房间号，发牌并托管两位 AI 对手。</span>
           </button>
           <button class="lan-role-card" id="btnLanJoinGuest" type="button">
             <span class="lan-role-title">🤝 加入房间（作为队友）</span>
-            <span class="lan-role-sub">输入或扫码房主的邀请码，生成回复码发回即可加入坐对家。</span>
+            <span class="lan-role-sub">输入房主的 4 位房间号即可自动连入坐对家。</span>
           </button>
         </div>
 
@@ -485,62 +530,87 @@
         <div id="lanViewHost" style="display:none;flex-direction:column;gap:10px;">
           <div class="lan-step-box">
             <div class="lan-step-head">
-              <span>第 1 步：把「房间邀请码」发给队友</span>
-              <button class="hub-chip-btn" id="btnLanHostBack" type="button">← 重新选择</button>
-            </div>
-            <div class="lan-qr-row">
-              <div class="lan-qr-wrap"><canvas id="lanHostQr" width="160" height="160"></canvas></div>
-              <div class="lan-qr-side">
-                <textarea class="lan-code-input" id="lanHostOfferText" readonly placeholder="正在收集局域网地址…"></textarea>
-                <div class="lan-btn-row">
-                  <button class="hub-chip-btn active" id="btnCopyHostOffer" type="button">📋 一键复制邀请码</button>
-                </div>
-                <div style="font-size:11px;color:#9db8aa;">微信/隔空投送粘贴给队友，或让队友用相机扫二维码复制</div>
+              <span>房间号（告诉队友这 4 位数字）</span>
+              <div style="display:flex;gap:6px;">
+                <button class="hub-chip-btn" id="btnLanRerollRoom" type="button">🔄 换个房号</button>
+                <button class="hub-chip-btn" id="btnLanHostBack" type="button">← 重新选择</button>
               </div>
             </div>
+            <div class="lan-room-code-box" id="lanHostRoomCode">----</div>
+            <div style="font-size:11.5px;color:#a7f3d0;text-align:center;">队友输入这 4 位数字后将自动直连，无需复制长码</div>
           </div>
 
-          <div class="lan-step-box">
-            <div class="lan-step-head"><span>第 2 步：填入队友发回的「回复码」</span></div>
-            <video id="lanHostVideo" class="lan-scan-video" playsinline muted></video>
-            <textarea class="lan-code-input" id="lanHostAnswerInput" placeholder="粘贴队友发回的 CH2:... 回复码"></textarea>
-            <div class="lan-btn-row">
-              <button class="hub-chip-btn" id="btnPasteHostAnswer" type="button">📥 粘贴</button>
-              <button class="hub-chip-btn" id="btnScanHostAnswer" type="button" style="display:none;">📷 扫码</button>
-              <button class="hub-chip-btn active" id="btnConnectHost" type="button">✅ 确认连接</button>
+          <details class="lan-fallback-details" id="lanHostOfflineDetails">
+            <summary>✈ 没有外网？展开离线手动 / 二维码配对</summary>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="lan-step-box">
+                <div class="lan-step-head"><span>第 1 步：把「邀请码」发给队友</span></div>
+                <div class="lan-qr-row">
+                  <div class="lan-qr-wrap"><canvas id="lanHostQr" width="160" height="160"></canvas></div>
+                  <div class="lan-qr-side">
+                    <textarea class="lan-code-input" id="lanHostOfferText" readonly placeholder="正在收集局域网地址…"></textarea>
+                    <div class="lan-btn-row">
+                      <button class="hub-chip-btn active" id="btnCopyHostOffer" type="button">📋 一键复制邀请码</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="lan-step-box">
+                <div class="lan-step-head"><span>第 2 步：填入队友发回的「回复码」</span></div>
+                <video id="lanHostVideo" class="lan-scan-video" playsinline muted></video>
+                <textarea class="lan-code-input" id="lanHostAnswerInput" placeholder="粘贴队友发回的 CH2... 回复码"></textarea>
+                <div class="lan-btn-row">
+                  <button class="hub-chip-btn" id="btnPasteHostAnswer" type="button">📥 粘贴</button>
+                  <button class="hub-chip-btn" id="btnScanHostAnswer" type="button" style="display:none;">📷 扫码</button>
+                  <button class="hub-chip-btn active" id="btnConnectHost" type="button">✅ 确认连接</button>
+                </div>
+              </div>
             </div>
-          </div>
+          </details>
         </div>
 
         <!-- View 2: Guest Pairing Flow -->
         <div id="lanViewGuest" style="display:none;flex-direction:column;gap:10px;">
           <div class="lan-step-box">
             <div class="lan-step-head">
-              <span>第 1 步：填入房主的「房间邀请码」</span>
+              <span>输入房主的 4 位数字房间号</span>
               <button class="hub-chip-btn" id="btnLanGuestBack" type="button">← 重新选择</button>
             </div>
-            <video id="lanGuestVideo" class="lan-scan-video" playsinline muted></video>
-            <textarea class="lan-code-input" id="lanGuestOfferInput" placeholder="粘贴房主发来的 CH1:... 邀请码"></textarea>
-            <div class="lan-btn-row">
-              <button class="hub-chip-btn" id="btnPasteGuestOffer" type="button">📥 粘贴</button>
-              <button class="hub-chip-btn" id="btnScanGuestOffer" type="button" style="display:none;">📷 扫码</button>
-              <button class="hub-chip-btn active" id="btnGenGuestAnswer" type="button">⚡ 生成回复码</button>
+            <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:4px 0;">
+              <input id="lanGuestRoomInput" class="lan-room-input" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
+              <button class="hub-chip-btn active" id="btnLanJoinRoom" type="button" style="padding:10px 18px;font-size:14px;">⚡ 加入房间</button>
             </div>
           </div>
 
-          <div class="lan-step-box" id="lanGuestStep2" style="display:none;">
-            <div class="lan-step-head"><span>第 2 步：把「回复码」发给房主确认</span></div>
-            <div class="lan-qr-row">
-              <div class="lan-qr-wrap"><canvas id="lanGuestQr" width="160" height="160"></canvas></div>
-              <div class="lan-qr-side">
-                <textarea class="lan-code-input" id="lanGuestAnswerText" readonly></textarea>
+          <details class="lan-fallback-details" id="lanGuestOfflineDetails">
+            <summary>✈ 没有外网？展开离线手动 / 二维码配对</summary>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="lan-step-box">
+                <div class="lan-step-head"><span>第 1 步：填入房主的「邀请码」</span></div>
+                <video id="lanGuestVideo" class="lan-scan-video" playsinline muted></video>
+                <textarea class="lan-code-input" id="lanGuestOfferInput" placeholder="粘贴房主发来的 CH1... 邀请码"></textarea>
                 <div class="lan-btn-row">
-                  <button class="hub-chip-btn active" id="btnCopyGuestAnswer" type="button">📋 一键复制回复码</button>
+                  <button class="hub-chip-btn" id="btnPasteGuestOffer" type="button">📥 粘贴</button>
+                  <button class="hub-chip-btn" id="btnScanGuestOffer" type="button" style="display:none;">📷 扫码</button>
+                  <button class="hub-chip-btn active" id="btnGenGuestAnswer" type="button">⚡ 生成回复码</button>
                 </div>
-                <div style="font-size:11px;color:#a7f3d0;">⏳ 房主确认后将自动连通进入牌局…</div>
+              </div>
+
+              <div class="lan-step-box" id="lanGuestStep2" style="display:none;">
+                <div class="lan-step-head"><span>第 2 步：把「回复码」发给房主确认</span></div>
+                <div class="lan-qr-row">
+                  <div class="lan-qr-wrap"><canvas id="lanGuestQr" width="160" height="160"></canvas></div>
+                  <div class="lan-qr-side">
+                    <textarea class="lan-code-input" id="lanGuestAnswerText" readonly></textarea>
+                    <div class="lan-btn-row">
+                      <button class="hub-chip-btn active" id="btnCopyGuestAnswer" type="button">📋 一键复制回复码</button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </details>
         </div>
 
         <!-- View 3: Connected Status -->
@@ -979,6 +1049,8 @@
     rtt: null,
     pingTimer: null,
     connectTimer: null,
+    sigCleanup: null,
+    roomCode: '',
     scanStream: null
   };
 
@@ -1046,7 +1118,7 @@
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function b64urlDecode(str) {
-    let s = str.replace(/-/g, '+').replace(/_/g, '/');
+    let s = str.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
     while (s.length % 4) s += '=';
     const bin = atob(s);
     const u8 = new Uint8Array(bin.length);
@@ -1085,7 +1157,7 @@
       return base + (isTcp ? 10 : 0);
     };
     cands.sort((a, b) => candScore(a) - candScore(b));
-    for (const c of cands.slice(0, 8)) out.push(c);
+    for (const c of cands.slice(0, 6)) out.push(c);
     return out.join('\r\n') + '\r\n';
   }
 
@@ -1106,11 +1178,21 @@
   }
 
   async function decodeSignal(code) {
-    const clean = (code || '').trim().replace(/\s+/g, '');
-    const m = clean.match(/^CH[12]([zr]):([A-Za-z0-9_-]+)$/);
-    if (!m) throw new Error('邀请码格式不正确，请确认完整复制了 CH1.../CH2...');
-    const mode = m[1];
-    const bytes = b64urlDecode(m[2]);
+    const clean = (code || '')
+      .replace(/[\u200B-\u200D\uFEFF\u2060\u00AD]/g, '')
+      .replace(/：/g, ':')
+      .replace(/[—–]/g, '--')
+      .replace(/\s+/g, '');
+    const m = clean.match(/CH([12])([zr]):([A-Za-z0-9_+\/-]+=*)/i);
+    if (!m) {
+      if (/^https?:\/\//i.test(clean)) {
+        throw new Error('你粘贴的是网页链接，不是邀请码（CH1.../CH2...）');
+      }
+      const preview = clean ? `（当前开头：${clean.slice(0, 18)}）` : '';
+      throw new Error('邀请码格式不正确，请确认完整复制了 CH1.../CH2...' + preview);
+    }
+    const mode = m[2].toLowerCase();
+    const bytes = b64urlDecode(m[3]);
     let jsonStr = '';
     if (mode === 'z') {
       if (typeof DecompressionStream !== 'function') throw new Error('当前浏览器版本不支持解压，请升级 iOS/浏览器');
@@ -1125,6 +1207,114 @@
     }
     const obj = JSON.parse(jsonStr);
     return { type: obj.t === 'o' ? 'offer' : 'answer', sdp: obj.s };
+  }
+
+  // Minimal MQTT 3.1.1 over WebSocket client (zero external dependencies)
+  function createMiniMqtt(url, onReady, onMessage) {
+    let closed = false;
+    let ws = null;
+    const te = new TextEncoder();
+    const td = new TextDecoder();
+    const encStr = (s) => {
+      const b = te.encode(s);
+      const out = new Uint8Array(2 + b.length);
+      out[0] = (b.length >> 8) & 0xff;
+      out[1] = b.length & 0xff;
+      out.set(b, 2);
+      return out;
+    };
+    const buildPkt = (header, bodyParts) => {
+      let len = 0;
+      for (const p of bodyParts) len += p.length;
+      const lenBytes = [];
+      let x = len;
+      do {
+        let d = x % 128;
+        x = Math.floor(x / 128);
+        if (x > 0) d |= 128;
+        lenBytes.push(d);
+      } while (x > 0);
+      const pkt = new Uint8Array(1 + lenBytes.length + len);
+      pkt[0] = header;
+      pkt.set(lenBytes, 1);
+      let off = 1 + lenBytes.length;
+      for (const p of bodyParts) { pkt.set(p, off); off += p.length; }
+      return pkt;
+    };
+    try {
+      ws = new WebSocket(url, 'mqtt');
+      ws.binaryType = 'arraybuffer';
+    } catch (e) {
+      return { publish: () => {}, subscribe: () => {}, close: () => {} };
+    }
+    ws.onopen = () => {
+      if (closed) { try { ws.close(); } catch (e) {} return; }
+      const cid = 'ch_' + Math.random().toString(36).slice(2, 10);
+      const vh = new Uint8Array([0, 4, 77, 81, 84, 84, 4, 2, 0, 60]);
+      ws.send(buildPkt(0x10, [vh, encStr(cid)]));
+    };
+    ws.onmessage = (ev) => {
+      if (closed || !(ev.data instanceof ArrayBuffer)) return;
+      const buf = new Uint8Array(ev.data);
+      let off = 0;
+      while (off < buf.length) {
+        const type = buf[off] >> 4;
+        const flags = buf[off] & 0x0f;
+        let mult = 1, remLen = 0, i = off + 1;
+        while (i < buf.length) {
+          const b = buf[i++];
+          remLen += (b & 127) * mult;
+          if ((b & 128) === 0) break;
+          mult *= 128;
+        }
+        const pktEnd = i + remLen;
+        if (pktEnd > buf.length) break;
+        if (type === 2 && onReady) {
+          try { onReady(); } catch (e) {}
+        } else if (type === 3) {
+          const tLen = (buf[i] << 8) | buf[i + 1];
+          const topic = td.decode(buf.subarray(i + 2, i + 2 + tLen));
+          let payOff = i + 2 + tLen;
+          if (((flags >> 1) & 3) > 0) payOff += 2;
+          const payload = td.decode(buf.subarray(payOff, pktEnd));
+          if (onMessage) { try { onMessage(topic, payload); } catch (e) {} }
+        }
+        off = pktEnd;
+      }
+    };
+    ws.onerror = () => {};
+    let pid = 1;
+    return {
+      subscribe(topic) {
+        if (!ws || ws.readyState !== 1) return;
+        const id = pid++ & 0xffff;
+        ws.send(buildPkt(0x82, [new Uint8Array([(id >> 8) & 0xff, id & 0xff]), encStr(topic), new Uint8Array([0])]));
+      },
+      publish(topic, payload, retain = false) {
+        if (!ws || ws.readyState !== 1) return false;
+        ws.send(buildPkt(retain ? 0x31 : 0x30, [encStr(topic), te.encode(payload)]));
+        return true;
+      },
+      close() {
+        closed = true;
+        try { if (ws) ws.close(); } catch (e) {}
+      }
+    };
+  }
+
+  function ntfyTopic(roomCode) { return 'ch-lan-v8-cyc-' + roomCode; }
+  function mqttPrefix(roomCode) { return 'cardhub/v8/cyc/' + roomCode; }
+  function ntfyPublish(topic, obj) {
+    return fetch('https://ntfy.sh/' + topic, {
+      method: 'POST',
+      body: JSON.stringify(obj)
+    }).catch(() => {});
+  }
+  function stopSignaling() {
+    if (lan.sigCleanup) {
+      try { lan.sigCleanup(); } catch (e) {}
+      lan.sigCleanup = null;
+    }
   }
 
   function createPeerConnection() {
@@ -1195,12 +1385,13 @@
 
   function cleanupLan(notifyFrames = true) {
     stopScanner();
+    stopSignaling();
     if (lan.pingTimer) { clearInterval(lan.pingTimer); lan.pingTimer = null; }
     if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
     try { if (lan.dc) lan.dc.close(); } catch (e) {}
     try { if (lan.pc) lan.pc.close(); } catch (e) {}
     const wasConnected = lan.connected;
-    lan.pc = null; lan.dc = null; lan.connected = false; lan.role = 'offline'; lan.rtt = null;
+    lan.pc = null; lan.dc = null; lan.connected = false; lan.role = 'offline'; lan.rtt = null; lan.roomCode = '';
     updateLanHubUI();
     if (notifyFrames && wasConnected) {
       postToFrame('guandan', { type: 'LAN_MODE', role: 'offline' });
@@ -1211,6 +1402,7 @@
   function wireDataChannel(dc, role) {
     lan.dc = dc;
     dc.onopen = () => {
+      stopSignaling();
       if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
       lan.role = role;
       lan.connected = true;
@@ -1264,12 +1456,17 @@
     };
   }
 
-  async function startHostPairing() {
+  async function startHostPairing(customCode) {
     cleanupLan(false);
     showLanView('host');
+    const roomCode = (typeof customCode === 'string' && /^\d{4}$/.test(customCode))
+      ? customCode
+      : String(1000 + Math.floor(Math.random() * 9000));
+    lan.roomCode = roomCode;
+    document.getElementById('lanHostRoomCode').textContent = roomCode;
     document.getElementById('lanHostOfferText').value = '';
     document.getElementById('lanHostAnswerInput').value = '';
-    setLanStatus('⏳ 正在生成局域网房间邀请码…');
+    setLanStatus('⏳ 正在生成房间 ' + roomCode + '…');
     try {
       const pc = createPeerConnection();
       lan.pc = pc;
@@ -1291,11 +1488,77 @@
         const ctx = qrCanvas.getContext('2d');
         if (ctx) ctx.clearRect(0, 0, qrCanvas.width, qrCanvas.height);
       }
-      setLanStatus(
-        qrOk
-          ? '✅ 房间邀请码已生成！请发给队友，然后粘贴队友发回的回复码。'
-          : '✅ 房间邀请码已生成！（邀请码较长，二维码已省略，请直接点「一键复制」发给队友）'
+
+      const sid = Math.random().toString(36).slice(2, 10);
+      const offerPayload = { k: 'O', sid, s: code, ts: Date.now() };
+      const topic = ntfyTopic(roomCode);
+      const prefix = mqttPrefix(roomCode);
+      let stopped = false;
+      let answerHandled = false;
+      let es = null;
+      let mqtt = null;
+
+      async function handleAnswerObj(obj) {
+        if (stopped || answerHandled || lan.pc !== pc) return;
+        if (!obj || obj.k !== 'A' || obj.sid !== sid || !obj.s) return;
+        answerHandled = true;
+        try {
+          setLanStatus('⏳ 队友已加入，正在建立局域网直连…');
+          const desc = await decodeSignal(obj.s);
+          if (desc.type !== 'answer' || lan.pc !== pc) return;
+          await pc.setRemoteDescription(desc);
+          if (lan.connectTimer) clearTimeout(lan.connectTimer);
+          lan.connectTimer = setTimeout(() => {
+            if (!lan.connected) {
+              setLanStatus('⚠ 直连超时：请确认两台设备在同一 WiFi 且未开启 AP 隔离，或重新建房再试。', true);
+            }
+          }, 12000);
+        } catch (err) {
+          answerHandled = false;
+          setLanStatus('连接失败：' + (err && err.message ? err.message : err), true);
+        }
+      }
+
+      ntfyPublish(topic, offerPayload);
+      try {
+        es = new EventSource('https://ntfy.sh/' + topic + '/sse?since=10s');
+        es.onmessage = (ev) => {
+          try {
+            const outer = JSON.parse(ev.data);
+            if (outer && outer.event === 'message' && outer.message) {
+              handleAnswerObj(JSON.parse(outer.message));
+            }
+          } catch (e) {}
+        };
+        es.onerror = () => {};
+      } catch (e) {}
+
+      const offerStr = JSON.stringify(offerPayload);
+      mqtt = createMiniMqtt(
+        'wss://broker.emqx.io:8084/mqtt',
+        () => {
+          if (stopped) return;
+          mqtt.subscribe(prefix + '/answer');
+          mqtt.subscribe(prefix + '/hello');
+          mqtt.publish(prefix + '/offer', offerStr, true);
+        },
+        (t, msg) => {
+          if (stopped) return;
+          if (t === prefix + '/hello') {
+            mqtt.publish(prefix + '/offer', offerStr, true);
+          } else if (t === prefix + '/answer') {
+            try { handleAnswerObj(JSON.parse(msg)); } catch (e) {}
+          }
+        }
       );
+
+      lan.sigCleanup = () => {
+        stopped = true;
+        if (es) { try { es.close(); } catch (e) {} }
+        if (mqtt) { try { mqtt.close(); } catch (e) {} }
+      };
+
+      setLanStatus(`✅ 房间 ${roomCode} 已就绪！把这 4 位数字告诉队友即可自动连入。`);
     } catch (err) {
       setLanStatus('创建房间失败：' + (err && err.message ? err.message : err), true);
     }
@@ -1310,6 +1573,7 @@
     try {
       const desc = await decodeSignal(raw);
       if (desc.type !== 'answer') throw new Error('这不是队友的回复码（应以 CH2 开头）');
+      stopSignaling();
       await lan.pc.setRemoteDescription(desc);
       lan.connectTimer = setTimeout(() => {
         if (!lan.connected) {
@@ -1324,10 +1588,152 @@
   function startGuestPairing() {
     cleanupLan(false);
     showLanView('guest');
+    document.getElementById('lanGuestRoomInput').value = '';
     document.getElementById('lanGuestOfferInput').value = '';
     document.getElementById('lanGuestAnswerText').value = '';
     document.getElementById('lanGuestStep2').style.display = 'none';
-    setLanStatus('请粘贴或扫码房主发来的房间邀请码（CH1...）');
+    setLanStatus('请输入房主屏幕上的 4 位数字房间号');
+    setTimeout(() => {
+      try { document.getElementById('lanGuestRoomInput').focus(); } catch (e) {}
+    }, 60);
+  }
+
+  async function joinQuickRoom() {
+    const inputEl = document.getElementById('lanGuestRoomInput');
+    const roomCode = (inputEl.value || '').replace(/\D/g, '').trim();
+    inputEl.value = roomCode;
+    if (!/^\d{4}$/.test(roomCode)) {
+      setLanStatus('请输入 4 位数字房间号', true);
+      inputEl.focus();
+      return;
+    }
+    cleanupLan(false);
+    showLanView('guest');
+    inputEl.value = roomCode;
+    document.getElementById('lanGuestStep2').style.display = 'none';
+    lan.roomCode = roomCode;
+    setLanStatus(`⏳ 正在查找房间 ${roomCode}…`);
+
+    const topic = ntfyTopic(roomCode);
+    const prefix = mqttPrefix(roomCode);
+    let stopped = false;
+    let offerHandled = false;
+    let es = null;
+    let mqtt = null;
+    let mqttReady = false;
+    let pendingAnsPub = null;
+    let searchTimer = setTimeout(() => {
+      if (!stopped && !offerHandled) {
+        setLanStatus(`⚠ 未找到房间 ${roomCode}，请确认房主已建房且当前可联网（无外网请点下方离线配对）。`, true);
+      }
+    }, 15000);
+
+    async function handleOfferObj(obj) {
+      if (stopped || offerHandled) return;
+      if (!obj || obj.k !== 'O' || !obj.s) return;
+      if (obj.ts && Date.now() - obj.ts > 180000) return;
+      offerHandled = true;
+      clearTimeout(searchTimer);
+      setLanStatus(`⏳ 已找到房间 ${roomCode}，正在建立局域网直连…`);
+      try {
+        const offerDesc = await decodeSignal(obj.s);
+        if (offerDesc.type !== 'offer' || stopped) return;
+        const pc = createPeerConnection();
+        lan.pc = pc;
+        wirePeerConnection(pc);
+        pc.ondatachannel = (ev) => wireDataChannel(ev.channel, 'guest');
+        await pc.setRemoteDescription(offerDesc);
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        await waitIceGathering(pc, 1500);
+        if (stopped) return;
+        if (!pc.localDescription || !/a=candidate:/.test(pc.localDescription.sdp)) {
+          setLanStatus('⚠ 未获取到局域网地址，请确认已连接 WiFi 且浏览器未禁用 WebRTC。', true);
+          return;
+        }
+        const ch2Code = await encodeSignal('CH2', pc.localDescription);
+        const ansStr = JSON.stringify({ k: 'A', sid: obj.sid, s: ch2Code, ts: Date.now() });
+        ntfyPublish(topic, JSON.parse(ansStr));
+        if (mqttReady) {
+          mqtt.publish(prefix + '/answer', ansStr, false);
+        } else {
+          pendingAnsPub = ansStr;
+        }
+        if (lan.connectTimer) clearTimeout(lan.connectTimer);
+        lan.connectTimer = setTimeout(() => {
+          if (!lan.connected) {
+            setLanStatus('⚠ 直连超时：请确认两台设备在同一 WiFi 且未开启 AP 隔离，或重新配对再试。', true);
+          }
+        }, 12000);
+      } catch (err) {
+        offerHandled = false;
+        setLanStatus('加入房间失败：' + (err && err.message ? err.message : err), true);
+      }
+    }
+
+    lan.sigCleanup = () => {
+      stopped = true;
+      clearTimeout(searchTimer);
+      if (es) { try { es.close(); } catch (e) {} }
+      if (mqtt) { try { mqtt.close(); } catch (e) {} }
+    };
+
+    try {
+      fetch('https://ntfy.sh/' + topic + '/json?poll=1&since=180s')
+        .then((r) => r.ok ? r.text() : '')
+        .then((txt) => {
+          if (stopped || offerHandled || !txt) return;
+          const offers = [];
+          for (const line of txt.split(/\r?\n/)) {
+            if (!line.trim()) continue;
+            try {
+              const outer = JSON.parse(line);
+              if (outer && outer.event === 'message' && outer.message) {
+                const inner = JSON.parse(outer.message);
+                if (inner && inner.k === 'O' && (!inner.ts || Date.now() - inner.ts <= 180000)) {
+                  offers.push(inner);
+                }
+              }
+            } catch (e) {}
+          }
+          if (offers.length > 0) {
+            offers.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+            handleOfferObj(offers[0]);
+          }
+        })
+        .catch(() => {});
+    } catch (e) {}
+
+    try {
+      es = new EventSource('https://ntfy.sh/' + topic + '/sse?since=15s');
+      es.onmessage = (ev) => {
+        try {
+          const outer = JSON.parse(ev.data);
+          if (outer && outer.event === 'message' && outer.message) {
+            handleOfferObj(JSON.parse(outer.message));
+          }
+        } catch (e) {}
+      };
+      es.onerror = () => {};
+    } catch (e) {}
+
+    mqtt = createMiniMqtt(
+      'wss://broker.emqx.io:8084/mqtt',
+      () => {
+        mqttReady = true;
+        if (stopped) return;
+        mqtt.subscribe(prefix + '/offer');
+        mqtt.publish(prefix + '/hello', JSON.stringify({ k: 'H', ts: Date.now() }), false);
+        if (pendingAnsPub) {
+          mqtt.publish(prefix + '/answer', pendingAnsPub, false);
+          pendingAnsPub = null;
+        }
+      },
+      (t, msg) => {
+        if (stopped || t !== prefix + '/offer') return;
+        try { handleOfferObj(JSON.parse(msg)); } catch (e) {}
+      }
+    );
   }
 
   async function guestGenerateAnswer() {
@@ -1414,17 +1820,38 @@
   document.getElementById('btnCloseLan').addEventListener('click', () => { stopScanner(); lanModal.classList.remove('open'); });
   lanModal.addEventListener('click', (e) => { if (e.target === lanModal) { stopScanner(); lanModal.classList.remove('open'); } });
 
-  document.getElementById('btnLanCreateHost').addEventListener('click', startHostPairing);
+  document.getElementById('btnLanCreateHost').addEventListener('click', () => startHostPairing());
+  document.getElementById('btnLanRerollRoom').addEventListener('click', () => startHostPairing());
   document.getElementById('btnLanJoinGuest').addEventListener('click', startGuestPairing);
+  document.getElementById('btnLanJoinRoom').addEventListener('click', joinQuickRoom);
+  document.getElementById('lanGuestRoomInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); joinQuickRoom(); }
+  });
   document.getElementById('btnLanHostBack').addEventListener('click', () => { cleanupLan(false); showLanView('picker'); setLanStatus(''); });
   document.getElementById('btnLanGuestBack').addEventListener('click', () => { cleanupLan(false); showLanView('picker'); setLanStatus(''); });
 
-  document.getElementById('btnCopyHostOffer').addEventListener('click', async () => {
-    const txt = document.getElementById('lanHostOfferText').value;
+  async function copyTextareaText(elId, okMsg) {
+    const el = document.getElementById(elId);
+    const txt = el ? el.value : '';
     if (!txt) return;
-    try { await navigator.clipboard.writeText(txt); setLanStatus('✅ 已复制房间邀请码！发给队友粘贴即可。'); }
-    catch (e) { document.getElementById('lanHostOfferText').select(); document.execCommand('copy'); setLanStatus('✅ 已复制房间邀请码！'); }
-  });
+    try {
+      await navigator.clipboard.writeText(txt);
+      setLanStatus(okMsg);
+      return;
+    } catch (e) {}
+    try {
+      el.focus();
+      el.select();
+      if (el.setSelectionRange) el.setSelectionRange(0, txt.length);
+      if (document.execCommand && document.execCommand('copy')) {
+        setLanStatus(okMsg);
+        return;
+      }
+    } catch (e) {}
+    setLanStatus('浏览器禁止自动复制，已为你全选下方文本，请长按选「拷贝/复制」。', true);
+  }
+
+  document.getElementById('btnCopyHostOffer').addEventListener('click', () => copyTextareaText('lanHostOfferText', '✅ 已复制房间邀请码！发给队友粘贴即可。'));
   document.getElementById('btnPasteHostAnswer').addEventListener('click', async () => {
     try { document.getElementById('lanHostAnswerInput').value = await navigator.clipboard.readText(); }
     catch (e) { setLanStatus('请长按输入框手动粘贴。', true); }
@@ -1438,12 +1865,7 @@
   });
   document.getElementById('btnScanGuestOffer').addEventListener('click', () => startCameraScan('lanGuestVideo', 'lanGuestOfferInput', guestGenerateAnswer));
   document.getElementById('btnGenGuestAnswer').addEventListener('click', guestGenerateAnswer);
-  document.getElementById('btnCopyGuestAnswer').addEventListener('click', async () => {
-    const txt = document.getElementById('lanGuestAnswerText').value;
-    if (!txt) return;
-    try { await navigator.clipboard.writeText(txt); setLanStatus('✅ 已复制回复码！发给房主确认即可连通。'); }
-    catch (e) { document.getElementById('lanGuestAnswerText').select(); document.execCommand('copy'); setLanStatus('✅ 已复制回复码！'); }
-  });
+  document.getElementById('btnCopyGuestAnswer').addEventListener('click', () => copyTextareaText('lanGuestAnswerText', '✅ 已复制回复码！发给房主确认即可连通。'));
 
   document.getElementById('btnLanStartGD').addEventListener('click', () => { lanModal.classList.remove('open'); openGame('guandan'); });
   document.getElementById('btnLanStartSS').addEventListener('click', () => { lanModal.classList.remove('open'); openGame('shuangsheng'); });
