@@ -181,6 +181,7 @@
   .sk-4 { background: rgba(245,197,66,0.24); color: #fde047; }
   .sk-lan { background: rgba(16,185,129,0.28); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.55); }
   .icon-btn.lan-on { background: rgba(16,185,129,0.22); border-color: rgba(52,211,153,0.65); color: #a7f3d0; }
+  .icon-btn.lan-warn { background: rgba(245,158,11,0.24); border-color: rgba(251,191,36,0.7); color: #fde68a; }
 
   .card-count-badge {
     margin-top: 4px;
@@ -394,6 +395,11 @@
     color: #1c1002;
     padding: 6px 11px; font-size: 12px; font-weight: 800;
   }
+  .btn-arrange {
+    background: linear-gradient(180deg, #a855f7, #7e22ce);
+    color: #fff;
+    padding: 6px 11px; font-size: 12px; font-weight: 700;
+  }
 
   /* Player Hand Fan/Rail & Column Stack Mode */
   .hand-wrapper {
@@ -470,7 +476,7 @@
     border: 1px solid rgba(255,255,255,0.16);
     color: #cbe2d5;
     font-size: 11px; font-weight: 700;
-    padding: 3px 8px; min-height: 22px; border-radius: 999px;
+    padding: 3px 9px; min-height: 26px; border-radius: 999px;
     cursor: pointer; line-height: 1.3;
     transition: background 0.12s, border-color 0.12s;
   }
@@ -1893,7 +1899,7 @@
     dropOnThreeAFails: false,
     aFailCount: [0, 0],
     matchWon: false,
-    sortMode: 'rank', // 'rank' | 'group'
+    sortMode: 'rank', // 'rank' | 'group' | 'suit'
     layoutMode: 'column', // 'column' | 'flat'
     customGroups: [], // [{ id, label, cardIds: [] }]
     sfCycleIdx: 0,
@@ -1915,6 +1921,7 @@
     tributeInfo: null,
     pendingTributeReturns: [],
     netRole: 'offline', // 'offline' | 'host' | 'guest'
+    netSuspended: false,
     netRtt: null,
     hintIndex: 0,
     cachedHints: [],
@@ -2074,14 +2081,17 @@
   function updateLanBadge() {
     const btn = document.getElementById('btnLanStatus');
     if (!btn) return;
-    if (state.netRole === 'host') {
+    btn.classList.remove('lan-on', 'lan-warn');
+    if (state.netSuspended) {
+      btn.classList.add('lan-warn');
+      btn.textContent = '🟠 重连中…';
+    } else if (state.netRole === 'host') {
       btn.classList.add('lan-on');
       btn.textContent = state.netRtt != null ? `🟢 房主·${state.netRtt}ms` : '🟢 房主联机';
     } else if (state.netRole === 'guest') {
       btn.classList.add('lan-on');
       btn.textContent = state.netRtt != null ? `🟢 队友·${state.netRtt}ms` : '🟢 队友联机';
     } else {
-      btn.classList.remove('lan-on');
       btn.textContent = '📡 联机';
     }
   }
@@ -2481,7 +2491,20 @@
    * 7. SORTING & UI HELPERS
    * ========================================================================= */
   function sortHand(hand, levelRank, mode = 'rank') {
-    if (mode === 'rank') {
+    if (mode === 'suit') {
+      hand.sort((a, b) => {
+        const wa = isWildcard(a, levelRank) ? 1 : 0;
+        const wb = isWildcard(b, levelRank) ? 1 : 0;
+        if (wa !== wb) return wb - wa;
+        const ja = a.rank >= 15 ? 1 : 0;
+        const jb = b.rank >= 15 ? 1 : 0;
+        if (ja !== jb) return jb - ja;
+        if (!ja && a.suit !== b.suit) return SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit);
+        const pa = getPower(a.rank, levelRank);
+        const pb = getPower(b.rank, levelRank);
+        return pb - pa;
+      });
+    } else if (mode === 'rank') {
       hand.sort((a, b) => {
         const wa = isWildcard(a, levelRank) ? 1 : 0;
         const wb = isWildcard(b, levelRank) ? 1 : 0;
@@ -2750,6 +2773,77 @@
     renderActionBar();
   }
 
+  function autoArrangeHand() {
+    const hand = state.hands[0];
+    if (!hand || hand.length === 0) return;
+    state.layoutMode = 'column';
+    state.customGroups = [];
+    const usedIds = new Set();
+    const groups = [];
+    const addGroup = (label, cards) => {
+      const ordered = [...cards];
+      sortHand(ordered, state.levelRank, 'rank');
+      ordered.forEach(c => usedIds.add(c.id));
+      groups.push({ id: nextGroupId++, label, cardIds: ordered.map(c => c.id) });
+    };
+
+    // 1. 4-Joker King Bomb
+    const jokers = hand.filter(c => c.rank >= 15);
+    if (jokers.length === 4) {
+      addGroup('天王炸', jokers);
+    }
+
+    // 2. Pure Straight Flushes (0 wildcards)
+    const sfCands = findStraightFlushes(hand, state.levelRank)
+      .filter(p => p.cards.every(c => !isWildcard(c, state.levelRank) && !usedIds.has(c.id)));
+    for (const sf of sfCands) {
+      if (sf.cards.every(c => !usedIds.has(c.id))) {
+        addGroup(sf.label.replace(/\(.*\)/, ''), sf.cards);
+      }
+    }
+
+    // 3. Remaining 4+ Bombs (excluding wildcards)
+    const byRank = new Map();
+    for (const c of hand) {
+      if (usedIds.has(c.id) || isWildcard(c, state.levelRank) || c.rank >= 15) continue;
+      if (!byRank.has(c.rank)) byRank.set(c.rank, []);
+      byRank.get(c.rank).push(c);
+    }
+    const bombs = Array.from(byRank.entries())
+      .filter(([, arr]) => arr.length >= 4)
+      .sort((a, b) => b[1].length - a[1].length || getPower(b[0], state.levelRank) - getPower(a[0], state.levelRank));
+    for (const [r, arr] of bombs) {
+      addGroup(`${arr.length}炸·${RANK_LABELS[r]}`, arr);
+    }
+
+    // 4. Greedy pure Plates / Tubes / Straights from remaining cards
+    for (const targetType of ['PLATE', 'TUBE', 'STRAIGHT']) {
+      while (true) {
+        const rem = hand.filter(c => !usedIds.has(c.id));
+        const cand = generateCandidates(rem, null, state.levelRank, false)
+          .filter(p => p.type === targetType)
+          .sort((a, b) => b.power - a.power)[0];
+        if (!cand) break;
+        addGroup(cand.label.replace(/\(.*\)/, ''), cand.cards);
+      }
+    }
+
+    if (groups.length === 0) {
+      showBanner('当前手牌无须拆组的大牌/顺子，可切换「按牌型」或「按花色」查看', 2000);
+      renderPlayerHand();
+      renderActionBar();
+      return;
+    }
+
+    state.customGroups = groups;
+    state.selectedIds.clear();
+    Sound.select();
+    renderPlayerHand();
+    renderActionBar();
+    autoSaveGame();
+    showBanner(`✨ 已一键理出 ${groups.length} 组牌型（点任意组可整组选中）`, 2000);
+  }
+
   function renderWildHelperBar() {
     const bar = document.getElementById('wildHelperBar');
     const wilds = state.hands[0].filter(c => isWildcard(c, state.levelRank));
@@ -2782,15 +2876,19 @@
   function renderPlayerHand() {
     pruneCustomGroups();
     const container = document.getElementById('handCards');
+    const wrapperEl = container.parentElement;
     container.innerHTML = '';
     const hand = state.hands[0];
 
+    const isShort = window.innerHeight <= 500;
+    const isMobile = window.innerWidth <= 720;
+    const availW = Math.max(300, (wrapperEl ? wrapperEl.clientWidth : window.innerWidth) - 20);
+    const cardW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-w')) || (isShort ? 44 : (isMobile ? 48 : 64));
+
     if (state.layoutMode === 'flat') {
       container.classList.remove('col-mode');
-      const availW = Math.min(window.innerWidth - 36, 980);
-      const cardW = window.innerWidth <= 720 ? 52 : 64;
       const overlap = hand.length > 1
-        ? Math.max(16, Math.min(30, Math.floor((availW - cardW) / (hand.length - 1))))
+        ? Math.max(14, Math.min(30, Math.floor((availW - cardW) / (hand.length - 1))))
         : 26;
       document.documentElement.style.setProperty('--card-overlap', overlap + 'px');
 
@@ -2801,14 +2899,12 @@
       return;
     }
 
-    // --- COLUMN STACK MODE (同点数竖向叠放 + 左侧锁定成牌组) ---
+    // --- COLUMN STACK MODE (同点数竖向叠放 + 左侧锁定成牌组 + 一屏自适应不截断) ---
     container.classList.add('col-mode');
     const cardMap = new Map(hand.map(c => [c.id, c]));
     const lockedIdSet = new Set();
     state.customGroups.forEach(g => g.cardIds.forEach(id => lockedIdSet.add(id)));
 
-    const isShort = window.innerHeight <= 500;
-    const isMobile = window.innerWidth <= 720;
     const cardH = isShort ? 62 : (isMobile ? 70 : 92);
 
     const buildColumn = (cards, opts = {}) => {
@@ -2830,10 +2926,10 @@
       const stack = document.createElement('div');
       stack.className = 'card-col-stack';
       const step = isShort
-        ? (cards.length <= 4 ? 16 : cards.length <= 6 ? 13 : 11)
-        : (cards.length <= 4 ? (isMobile ? 21 : 25)
-           : cards.length <= 6 ? (isMobile ? 16 : 20)
-           : (isMobile ? 13 : 16));
+        ? (cards.length <= 4 ? 18 : cards.length <= 6 ? 14 : 11)
+        : (cards.length <= 4 ? (isMobile ? 24 : 27)
+           : cards.length <= 6 ? (isMobile ? 19 : 21)
+           : (isMobile ? 14 : 16));
       stack.style.height = (cardH + (cards.length - 1) * step) + 'px';
 
       cards.forEach((c, idx) => {
@@ -2867,55 +2963,96 @@
       return col;
     };
 
-    // 1. Render locked custom groups on the far left
+    const colSpecs = [];
+
+    // 1. Collect locked custom groups on the far left
     if (state.customGroups.length > 0) {
       state.customGroups.forEach(g => {
         const cards = g.cardIds.map(id => cardMap.get(id)).filter(Boolean);
         if (cards.length > 0) {
-          container.appendChild(buildColumn(cards, { locked: true, groupId: g.id, label: g.label }));
+          colSpecs.push({ cards, opts: { locked: true, groupId: g.id, label: g.label } });
         }
       });
-      const div = document.createElement('div');
-      div.className = 'col-divider';
-      container.appendChild(div);
     }
 
-    // 2. Group remaining unlocked cards into vertical rank columns (Wildcards get their own leftmost column!)
+    // 2. Group remaining unlocked cards into vertical columns
     const unlocked = hand.filter(c => !lockedIdSet.has(c.id));
     const wildCards = unlocked.filter(c => isWildcard(c, state.levelRank));
     const normalCards = unlocked.filter(c => !isWildcard(c, state.levelRank));
 
     if (wildCards.length > 0) {
-      container.appendChild(buildColumn(wildCards, { colKey: 'WILD', isWildCol: true }));
+      colSpecs.push({ cards: wildCards, opts: { colKey: 'WILD', isWildCol: true } });
     }
 
-    const byRank = new Map();
-    for (const c of normalCards) {
-      if (!byRank.has(c.rank)) byRank.set(c.rank, []);
-      byRank.get(c.rank).push(c);
-    }
-    const colList = Array.from(byRank.entries()).map(([r, arr]) => ({
-      rank: r,
-      cards: arr,
-      power: getPower(r, state.levelRank),
-      count: arr.length
-    }));
-
-    if (state.sortMode === 'group') {
-      // Bombs first, then triples, pairs, singles
-      colList.sort((a, b) => {
-        const ga = a.count >= 4 ? a.count + 10 : a.count;
-        const gb = b.count >= 4 ? b.count + 10 : b.count;
-        if (ga !== gb) return gb - ga;
-        return b.power - a.power;
-      });
+    if (state.sortMode === 'suit') {
+      const jokers = normalCards.filter(c => c.rank >= 15).sort((a, b) => b.rank - a.rank);
+      if (jokers.length > 0) {
+        colSpecs.push({ cards: jokers, opts: { colKey: 'JOKER' } });
+      }
+      for (const s of SUITS) {
+        const arr = normalCards
+          .filter(c => c.rank < 15 && c.suit === s)
+          .sort((a, b) => getPower(b.rank, state.levelRank) - getPower(a.rank, state.levelRank));
+        if (arr.length > 0) {
+          colSpecs.push({ cards: arr, opts: { colKey: 'S' + s } });
+        }
+      }
     } else {
-      colList.sort((a, b) => b.power - a.power);
+      const byRank = new Map();
+      for (const c of normalCards) {
+        if (!byRank.has(c.rank)) byRank.set(c.rank, []);
+        byRank.get(c.rank).push(c);
+      }
+      const colList = Array.from(byRank.entries()).map(([r, arr]) => ({
+        rank: r,
+        cards: arr,
+        power: getPower(r, state.levelRank),
+        count: arr.length
+      }));
+
+      if (state.sortMode === 'group') {
+        colList.sort((a, b) => {
+          const ga = a.count >= 4 ? a.count + 10 : a.count;
+          const gb = b.count >= 4 ? b.count + 10 : b.count;
+          if (ga !== gb) return gb - ga;
+          return b.power - a.power;
+        });
+      } else {
+        colList.sort((a, b) => b.power - a.power);
+      }
+
+      colList.forEach(colObj => {
+        colObj.cards.sort((a, b) => SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit));
+        colSpecs.push({ cards: colObj.cards, opts: { colKey: 'R' + colObj.rank } });
+      });
     }
 
-    colList.forEach(colObj => {
-      colObj.cards.sort((a, b) => SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit));
-      container.appendChild(buildColumn(colObj.cards, { colKey: 'R' + colObj.rank }));
+    // Fit all columns cleanly on one screen without horizontal clipping
+    const numCols = colSpecs.length;
+    const baseGap = 5;
+    let colMarginLeft = 0;
+    if (numCols > 1) {
+      const naturalW = numCols * cardW + (numCols - 1) * baseGap + (state.customGroups.length > 0 ? 12 : 0);
+      if (naturalW > availW) {
+        const extra = state.customGroups.length > 0 ? 12 : 0;
+        const step = Math.max(24, Math.floor((availW - cardW - extra) / (numCols - 1)));
+        colMarginLeft = Math.min(0, step - cardW - baseGap);
+      }
+    }
+
+    let insertedDivider = false;
+    colSpecs.forEach((spec, idx) => {
+      if (state.customGroups.length > 0 && !spec.opts.locked && !insertedDivider) {
+        insertedDivider = true;
+        const div = document.createElement('div');
+        div.className = 'col-divider';
+        container.appendChild(div);
+      }
+      const colEl = buildColumn(spec.cards, spec.opts);
+      if (idx > 0 && colMarginLeft < 0 && !(insertedDivider && !spec.opts.locked && colSpecs[idx - 1].opts.locked)) {
+        colEl.style.marginLeft = colMarginLeft + 'px';
+      }
+      container.appendChild(colEl);
     });
 
     renderWildHelperBar();
@@ -2961,8 +3098,8 @@
           ? `<button class="btn btn-lock" id="btnLockGroup" title="将选中牌抽成独立一列放到最左">置左理牌</button>`
           : (state.customGroups.length > 0
               ? `<button class="btn btn-sub" id="btnResetGroups" title="取消所有置左分组">重置理牌</button>`
-              : ''))
-      : '';
+              : `<button class="btn btn-arrange" id="btnAutoArrange" title="自动整理炸弹、同花顺与顺子到最左">✨ 一键理牌</button>`))
+      : `<button class="btn btn-arrange" id="btnAutoArrange" title="切换竖排并自动整理成牌">✨ 一键理牌</button>`;
 
     const sfBtnHtml = sfList.length > 0
       ? `<button class="btn btn-sf" id="btnFindSF" title="一键高亮同花顺">同花顺(${sfList.length})</button>`
@@ -2972,16 +3109,21 @@
       ? `<button class="btn btn-wild" id="btnWildHelper" title="查看逢人配智能推荐组合">♥逢人配${state.showWildHelper ? '▾' : ''}</button>`
       : '';
 
+    const sortLabel = state.sortMode === 'rank' ? '按点数' : (state.sortMode === 'group' ? '按牌型' : '按花色');
+    const playBtnLabel = (isMyTurn && state.selectedIds.size > 0)
+      ? (canPlayNow ? ('出 ' + parsed.label) : (parsed ? '压不住' : '牌型不合法'))
+      : '出牌';
+
     bar.innerHTML = `
       <button class="btn btn-sub" id="btnLayout">${state.layoutMode === 'column' ? '竖排' : '横排'}</button>
-      <button class="btn btn-sub" id="btnSort">${state.sortMode === 'rank' ? '按点数' : '按牌型'}</button>
+      <button class="btn btn-sub" id="btnSort">${sortLabel}</button>
       ${lockBtnHtml}
       ${sfBtnHtml}
       ${wildBtnHtml}
       <button class="btn btn-sub" id="btnClearSel" ${state.selectedIds.size === 0 ? 'disabled' : ''}>取消(${state.selectedIds.size})</button>
       <button class="btn btn-pass" id="btnPass" ${(!isMyTurn || mustLead) ? 'disabled' : ''}>不出</button>
       <button class="btn btn-hint" id="btnHint" ${!isMyTurn ? 'disabled' : ''}>提示</button>
-      <button class="btn btn-play" id="btnPlay" ${!canPlayNow ? 'disabled' : ''}>${parsed && canPlayNow ? '出 ' + parsed.label : '出牌'}</button>
+      <button class="btn btn-play" id="btnPlay" ${!canPlayNow ? 'disabled' : ''}>${playBtnLabel}</button>
     `;
 
     document.getElementById('btnLayout').addEventListener('click', () => {
@@ -2996,6 +3138,8 @@
     if (btnLock) btnLock.addEventListener('click', lockSelectedGroup);
     const btnResetG = document.getElementById('btnResetGroups');
     if (btnResetG) btnResetG.addEventListener('click', resetCustomGroups);
+    const btnAutoArr = document.getElementById('btnAutoArrange');
+    if (btnAutoArr) btnAutoArr.addEventListener('click', autoArrangeHand);
     const btnSF = document.getElementById('btnFindSF');
     if (btnSF) {
       btnSF.addEventListener('click', () => {
@@ -3064,6 +3208,7 @@
   const dragVisited = new Set();
   let lastClickTime = 0;
   let lastClickCardId = -1;
+  let lastDragEndTime = 0;
 
   const handCardsEl = document.getElementById('handCards');
 
@@ -3111,23 +3256,33 @@
     lastClickTime = now;
     lastClickCardId = id;
 
-    // 3. Smart Follow Select: when following a Pair or Triple and nothing in this rank column is selected yet,
-    //    auto-pick 2 (for Pair) or 3 (for Triple) cards from the column!
+    // 3. Smart Follow Select: when following Pair / Triple / Bomb / Straight and nothing is selected yet,
+    //    auto-pick the matching group containing the tapped card!
     const isMyFollow = state.phase === 'PLAYING' && state.turn === 0 && state.currentPlay && state.lastPlaySeat !== 0;
-    if (isMyFollow && state.layoutMode === 'column' && !state.selectedIds.has(id)) {
-      const needCount = state.currentPlay.type === 'PAIR' ? 2 : (state.currentPlay.type === 'TRIPLE' ? 3 : 0);
-      if (needCount > 0) {
+    if (isMyFollow && state.selectedIds.size === 0 && !state.selectedIds.has(id)) {
+      const fType = state.currentPlay.type;
+      if (state.layoutMode === 'column' && (fType === 'PAIR' || fType === 'TRIPLE' || state.currentPlay.bombTier > 0)) {
         const clicked = state.hands[0].find(c => c.id === id);
         if (clicked && !isWildcard(clicked, state.levelRank)) {
           const lockedSet = new Set(state.customGroups.flatMap(g => g.cardIds));
           const sameCol = state.hands[0].filter(c => c.rank === clicked.rank && !isWildcard(c, state.levelRank) && !lockedSet.has(c.id));
-          const anySelectedInCol = sameCol.some(c => state.selectedIds.has(c.id));
-          if (!anySelectedInCol && sameCol.length >= needCount && state.selectedIds.size === 0) {
-            sameCol.slice(0, needCount).forEach(c => toggleCardSelection(c.id, true));
+          const needCount = fType === 'PAIR' ? 2 : (fType === 'TRIPLE' ? 3 : 4);
+          if (sameCol.length >= needCount) {
+            const pick = state.currentPlay.bombTier > 0 ? sameCol : sameCol.slice(0, needCount);
+            pick.forEach(c => toggleCardSelection(c.id, true));
             Sound.select();
             renderActionBar();
             return;
           }
+        }
+      } else if (fType === 'STRAIGHT' || fType === 'STRAIGHT_FLUSH') {
+        const beatCands = generateCandidates(state.hands[0], state.currentPlay, state.levelRank, true)
+          .filter(c => c.type === fType && c.cards.some(x => x.id === id));
+        if (beatCands.length > 0) {
+          beatCands[0].cards.forEach(c => toggleCardSelection(c.id, true));
+          Sound.select();
+          renderActionBar();
+          return;
         }
       }
     }
@@ -3159,6 +3314,7 @@
 
   function handlePointerUp(e) {
     if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+    if (isDragging && dragVisited.size > 1) lastDragEndTime = Date.now();
     isDragging = false;
     activePointerId = null;
     dragVisited.clear();
@@ -3368,7 +3524,8 @@
   }
 
   function toggleSortMode() {
-    state.sortMode = state.sortMode === 'rank' ? 'group' : 'rank';
+    const order = ['rank', 'group', 'suit'];
+    state.sortMode = order[(order.indexOf(state.sortMode) + 1) % order.length];
     sortHand(state.hands[0], state.levelRank, state.sortMode);
     Sound.select();
     renderPlayerHand();
@@ -3649,6 +3806,7 @@
   function scheduleNextTurn() {
     clearAITimer();
     if (isHubPaused) return;
+    if (state.netSuspended) return; // Wait for LAN reconnect
     if (isLanGuest()) return; // Guest never runs AI
     if (state.phase !== 'PLAYING') return;
     if (state.turn === 0) return; // Wait for human player
@@ -3833,8 +3991,14 @@
       }
     } else if (ev.data.type === 'SYNC_SOUND') {
       syncSoundButton();
+    } else if (ev.data.type === 'LAN_SUSPENDED') {
+      state.netSuspended = true;
+      clearAITimer();
+      updateLanBadge();
+      showBanner(`🟠 联机短暂断开，正在自动重连房间 ${ev.data.roomCode || ''}…`, 3500);
     } else if (ev.data.type === 'LAN_MODE') {
       const prevRole = state.netRole;
+      state.netSuspended = false;
       state.netRole = ev.data.role || 'offline';
       if (typeof ev.data.rtt === 'number') state.netRtt = ev.data.rtt;
       if (state.netRole === 'offline') state.netRtt = null;
@@ -3842,12 +4006,14 @@
       updateUndoButton();
       if (state.netRole === 'host') {
         clearAITimer();
-        if (prevRole !== 'host') {
+        if (prevRole !== 'host' && !ev.data.resume) {
           startNewMatch();
           showBanner('🟢 局域网双人队友模式已开启（你是房主）', 2200);
         } else {
           renderAll();
-          broadcastLanState();
+          broadcastLanState({ banner: '🟢 联机已重连，继续当前牌局！' });
+          showBanner('🟢 队友已重连，继续当前牌局！', 2000);
+          scheduleNextTurn();
         }
       } else if (state.netRole === 'guest') {
         clearAITimer();
@@ -3918,6 +4084,19 @@
       startRound();
     }
   });
+
+  // Tap empty table felt to deselect cards quickly
+  const _tableStageEl = document.querySelector('.table-stage');
+  if (_tableStageEl) {
+    _tableStageEl.addEventListener('click', (e) => {
+      if (state.selectedIds.size === 0) return;
+      if (Date.now() - lastDragEndTime < 300) return;
+      if (e.target.closest('.hand-wrapper, #handCards, .pcard, .action-bar, .wild-helper-bar, .col-count-pill, .locked-header, .my-info-strip, button')) return;
+      state.selectedIds.clear();
+      renderPlayerHand();
+      renderActionBar();
+    });
+  }
 
   // Resize responsiveness
   window.addEventListener('resize', () => {

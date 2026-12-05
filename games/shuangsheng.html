@@ -177,6 +177,7 @@
   .sk-4 { background: rgba(245,197,66,0.24); color: #fde047; }
   .sk-lan { background: rgba(16,185,129,0.28); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.55); }
   .icon-btn.lan-on { background: rgba(16,185,129,0.22); border-color: rgba(52,211,153,0.65); color: #a7f3d0; }
+  .icon-btn.lan-warn { background: rgba(245,158,11,0.24); border-color: rgba(251,191,36,0.7); color: #fde68a; }
 
   .card-count-badge {
     margin-top: 4px; display: inline-flex; align-items: center; gap: 5px;
@@ -1677,6 +1678,7 @@
     pendingTrickAdvance: null,
     showCounter: false,
     netRole: 'offline', // 'offline' | 'host' | 'guest'
+    netSuspended: false,
     netRtt: null,
     biddingReady: { 0: false, 2: false },
     guestKittyNewIds: [],
@@ -1839,14 +1841,17 @@
   function updateLanBadge() {
     const btn = document.getElementById('btnLanStatus');
     if (!btn) return;
-    if (state.netRole === 'host') {
+    btn.classList.remove('lan-on', 'lan-warn');
+    if (state.netSuspended) {
+      btn.classList.add('lan-warn');
+      btn.textContent = '🟠 重连中…';
+    } else if (state.netRole === 'host') {
       btn.classList.add('lan-on');
       btn.textContent = state.netRtt != null ? `🟢 房主·${state.netRtt}ms` : '🟢 房主联机';
     } else if (state.netRole === 'guest') {
       btn.classList.add('lan-on');
       btn.textContent = state.netRtt != null ? `🟢 队友·${state.netRtt}ms` : '🟢 队友联机';
     } else {
-      btn.classList.remove('lan-on');
       btn.textContent = '📡 联机';
     }
   }
@@ -2452,10 +2457,11 @@
       hintBtn.textContent = '提示';
       hintBtn.addEventListener('click', handleHumanHint);
 
+      const selCnt = state.selectedIds.size;
       const playBtn = document.createElement('button');
       playBtn.className = 'btn btn-play';
-      playBtn.textContent = state.trickPlays.length === 0 ? '首出' : '跟牌';
-      playBtn.disabled = state.selectedIds.size === 0;
+      playBtn.textContent = (state.trickPlays.length === 0 ? '首出' : '跟牌') + (selCnt > 0 ? ` (${selCnt}张)` : '');
+      playBtn.disabled = selCnt === 0;
       playBtn.addEventListener('click', handleHumanPlay);
 
       bar.append(clearBtn, hintBtn, playBtn);
@@ -2464,9 +2470,28 @@
 
   function renderPlayerHand() {
     const container = document.getElementById('handCards');
+    const wrapperEl = container.parentElement;
     container.innerHTML = '';
     const hand = sortHand(state.hands[0], state.levelRank, state.trumpSuit);
     state.hands[0] = hand;
+
+    // Auto-fit all 25/33 cards cleanly inside one screen without clipping
+    const isShort = window.innerHeight <= 500;
+    const isMobile = window.innerWidth <= 720;
+    const availW = Math.max(300, (wrapperEl ? wrapperEl.clientWidth : window.innerWidth) - 24);
+    const cardW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-w')) || (isShort ? 44 : (isMobile ? 48 : 62));
+    let numGaps = 0;
+    let tmpPrev = null;
+    for (const c of hand) {
+      const ls = getLogicalSuit(c, state.levelRank, state.trumpSuit);
+      if (tmpPrev !== null && ls !== tmpPrev) numGaps++;
+      tmpPrev = ls;
+    }
+    const numGroups = hand.length > 0 ? (numGaps + 1) : 0;
+    const overlap = hand.length > numGroups
+      ? Math.max(13, Math.min(32, Math.floor((availW - numGroups * cardW - numGaps * 10 - 24) / (hand.length - numGroups))))
+      : 28;
+    document.documentElement.style.setProperty('--card-overlap', overlap + 'px');
 
     // Dim non-lead-suit cards slightly when human MUST follow leadSuit
     let mustSuit = null;
@@ -2855,6 +2880,9 @@
   let ssActivePointerId = null;
   let ssDragTargetState = true;
   const ssDragVisited = new Set();
+  let ssLastClickTime = 0;
+  let ssLastClickCardId = -1;
+  let ssLastDragEndTime = 0;
 
   function ssHandlePointerDown(e) {
     if (!canHumanSelectCards()) return;
@@ -2862,6 +2890,33 @@
     const cardEl = e.target.closest('.pcard');
     if (!cardEl || !cardEl.dataset.id) return;
     const id = Number(cardEl.dataset.id);
+    const now = Date.now();
+
+    // Double-tap a card to auto-select/deselect its entire Tractor or Pair!
+    if (id === ssLastClickCardId && now - ssLastClickTime < 340) {
+      ssLastClickTime = 0;
+      const clicked = state.hands[0].find(c => c.id === id);
+      if (clicked) {
+        const ls = getLogicalSuit(clicked, state.levelRank, state.trumpSuit);
+        const sameSuit = state.hands[0].filter(c => getLogicalSuit(c, state.levelRank, state.trumpSuit) === ls);
+        const decomp = decomposeSameSuit(sameSuit, state.levelRank, state.trumpSuit);
+        const tr = (decomp.tractors || []).find(t => t.cards.some(c => c.id === id));
+        const pr = !tr ? (decomp.pairs || []).find(p => p.cards.some(c => c.id === id)) : null;
+        const target = tr ? tr.cards : (pr ? pr.cards : null);
+        if (target && target.length >= 2) {
+          const othersSelected = target.filter(c => c.id !== id).every(c => state.selectedIds.has(c.id));
+          const shouldSelect = !(othersSelected && !state.selectedIds.has(id));
+          target.forEach(c => setCardSelectionDOM(c.id, shouldSelect));
+          Sound.select();
+          renderActionBar();
+          if (shouldSelect && tr) showBanner('已选中拖拉机', 1100);
+          return;
+        }
+      }
+    }
+    ssLastClickTime = now;
+    ssLastClickCardId = id;
+
     ssIsDragging = true;
     ssActivePointerId = e.pointerId !== undefined ? e.pointerId : null;
     ssDragVisited.clear();
@@ -2890,6 +2945,7 @@
 
   function ssHandlePointerUp(e) {
     if (ssActivePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== ssActivePointerId) return;
+    if (ssIsDragging && ssDragVisited.size > 1) ssLastDragEndTime = Date.now();
     ssIsDragging = false;
     ssActivePointerId = null;
     ssDragVisited.clear();
@@ -3073,6 +3129,7 @@
 
   function scheduleNextTurn() {
     clearTimers();
+    if (state.netSuspended) return;
     if (isLanGuest()) return;
     if (state.phase !== 'PLAYING' || state.turn === 0) return;
     if (isLanHost() && state.turn === 2) return;
@@ -3369,8 +3426,14 @@
       resumeAllTimers();
     } else if (ev.data.type === 'SYNC_SOUND') {
       syncSoundButton();
+    } else if (ev.data.type === 'LAN_SUSPENDED') {
+      state.netSuspended = true;
+      clearTimers();
+      updateLanBadge();
+      showBanner(`🟠 联机短暂断开，正在自动重连房间 ${ev.data.roomCode || ''}…`, 3500);
     } else if (ev.data.type === 'LAN_MODE') {
       const prevRole = state.netRole;
+      state.netSuspended = false;
       state.netRole = ev.data.role || 'offline';
       if (typeof ev.data.rtt === 'number') state.netRtt = ev.data.rtt;
       if (state.netRole === 'offline') state.netRtt = null;
@@ -3378,12 +3441,16 @@
       updateUndoButton();
       if (state.netRole === 'host') {
         clearTimers();
-        if (prevRole !== 'host') {
+        if (prevRole !== 'host' && !ev.data.resume) {
           startNewMatch();
           showBanner('🟢 局域网双人队友模式已开启（你是房主）', 2200);
         } else {
           renderAll();
-          broadcastLanState();
+          broadcastLanState({ banner: '🟢 联机已重连，继续当前牌局！' });
+          showBanner('🟢 队友已重连，继续当前牌局！', 2000);
+          if (state.phase === 'DEALING') dealNextStep();
+          else if (state.phase === 'BURYING' && state.banker !== 0 && state.banker !== 2) runAIBury();
+          else if (state.phase === 'PLAYING' && state.turn !== 0) scheduleNextTurn();
         }
       } else if (state.netRole === 'guest') {
         clearTimers();
@@ -3462,6 +3529,22 @@
       try { window.parent.postMessage({ type: 'OPEN_HUB' }, '*'); } catch (e) {}
     });
   }
+
+  // Tap empty table felt to deselect cards quickly + resize auto-fit
+  const _ssTableStage = document.querySelector('.table-stage');
+  if (_ssTableStage) {
+    _ssTableStage.addEventListener('click', (e) => {
+      if (state.selectedIds.size === 0) return;
+      if (Date.now() - ssLastDragEndTime < 300) return;
+      if (e.target.closest('.hand-wrapper, #handCards, .pcard, .action-bar, .bid-bar, .my-info-strip, button')) return;
+      state.selectedIds.clear();
+      renderPlayerHand();
+      renderActionBar();
+    });
+  }
+  window.addEventListener('resize', () => {
+    renderPlayerHand();
+  });
 
   // Boot
   window.addEventListener('load', () => {

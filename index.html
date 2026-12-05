@@ -296,6 +296,11 @@
     color: #d1fae5; font-size: 12.5px; font-weight: 700;
   }
   .lan-live-bar.show { display: flex; }
+  .lan-live-bar.reconnecting {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(146, 64, 14, 0.36));
+    border-color: rgba(251, 191, 36, 0.65);
+    color: #fde68a;
+  }
   .lan-btn-prominent {
     background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.22));
     border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0;
@@ -303,6 +308,10 @@
   .lan-btn-prominent.connected {
     background: linear-gradient(135deg, #10b981, #059669);
     border-color: #6ee7b7; color: #052e1e; font-weight: 800;
+  }
+  .lan-btn-prominent.reconnecting {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    border-color: #fde68a; color: #1c1002; font-weight: 800;
   }
   .lan-modal { max-width: 620px; max-height: 90dvh; overflow-y: auto; }
   .lan-role-grid {
@@ -346,6 +355,10 @@
   .lan-btn-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .lan-connected-panel {
     background: rgba(16,185,129,0.14); border: 1px solid rgba(52,211,153,0.45);
+    border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .lan-reconnecting-panel {
+    background: rgba(245,158,11,0.14); border: 1px solid rgba(251,191,36,0.5);
     border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
   }
   .lan-scan-video {
@@ -421,6 +434,7 @@
         <div class="lan-live-bar" id="lanLiveBar">
           <span id="lanLiveText">🟢 局域网双人队友已连接</span>
           <div style="display:flex;gap:6px;">
+            <button class="hub-chip-btn active" id="btnLanReconnectNow" type="button" style="display:none;">🔄 立即重连</button>
             <button class="hub-chip-btn" id="btnLanManageInline" type="button">房间状态</button>
           </div>
         </div>
@@ -629,6 +643,18 @@
           </div>
         </div>
 
+        <!-- View 4: Reconnecting Status -->
+        <div id="lanViewReconnecting" class="lan-reconnecting-panel" style="display:none;">
+          <strong style="font-size:14.5px;color:#fde68a;" id="lanReconnTitle">🟠 联机暂时中断，正在重连…</strong>
+          <div style="font-size:12px;color:#fef3c7;line-height:1.5;" id="lanReconnTip">
+            当前牌局进度已保留！正在尝试用原房间号自动重新直连；若队友刷新了网页，让队友点加入房间输入原 4 位房号即可无缝回到本局。
+          </div>
+          <div class="lan-btn-row">
+            <button class="hub-chip-btn active" id="btnLanModalReconnectNow" type="button">🔄 立即重连</button>
+            <button class="hub-chip-btn" id="btnLanAbortReconnect" type="button" style="border-color:rgba(248,113,113,0.5);color:#fecaca;">🔌 放弃重连（切回单机AI）</button>
+          </div>
+        </div>
+
         <div class="hub-status-msg" id="lanStatusMsg"></div>
       </div>
     </div>
@@ -796,7 +822,9 @@
     frames.shuangsheng.classList.toggle('active', key === 'shuangsheng');
     activeGame = key;
     hubOverlay.classList.add('hidden');
-    if (!lan.connected) {
+    if (lan.connected) {
+      saveLanSession(lan.roomCode || lan.lastRoomCode, lan.role, key);
+    } else {
       try { localStorage.setItem(LAST_GAME_KEY, key); } catch (e) {}
     }
     if (wasLoaded) {
@@ -862,6 +890,9 @@
 
   // Pause/Resume active game when iOS app goes background/foreground
   document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && lan.reconnecting && !lan.connected && !lan.manualDisconnect && lan.lastRoomCode) {
+      triggerLanReconnect();
+    }
     if (!activeGame || !hubOverlay.classList.contains('hidden')) return;
     if (document.visibilityState === 'hidden') {
       postToFrame(activeGame, { type: 'PAUSE_GAME' });
@@ -1041,9 +1072,16 @@
   // =========================================================================
   // WebRTC LAN Direct P2P Manager (2-Player Teammate Mode, Zero Server)
   // =========================================================================
+  const LAN_SESSION_KEY = 'card_hub_lan_session_v1';
   const lan = {
     role: 'offline', // 'offline' | 'host' | 'guest'
     connected: false,
+    reconnecting: false,
+    lastRole: 'offline',
+    lastRoomCode: '',
+    manualDisconnect: false,
+    reconnectAttempt: 0,
+    reconnectTimer: null,
     pc: null,
     dc: null,
     rtt: null,
@@ -1053,6 +1091,25 @@
     roomCode: '',
     scanStream: null
   };
+
+  function saveLanSession(roomCode, role, game) {
+    if (!roomCode || !role || role === 'offline') return;
+    try {
+      localStorage.setItem(LAN_SESSION_KEY, JSON.stringify({ roomCode, role, game: game || null, ts: Date.now() }));
+    } catch (e) {}
+  }
+  function loadLanSession() {
+    try {
+      const raw = localStorage.getItem(LAN_SESSION_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.ts || Date.now() - obj.ts > 15 * 60 * 1000) return null;
+      return obj;
+    } catch (e) { return null; }
+  }
+  function clearLanSession() {
+    try { localStorage.removeItem(LAN_SESSION_KEY); } catch (e) {}
+  }
 
   const lanModal = document.getElementById('lanModal');
   const lanStatusMsg = document.getElementById('lanStatusMsg');
@@ -1078,11 +1135,17 @@
 
   function updateLanHubUI() {
     const conn = lan.connected;
+    const reconn = lan.reconnecting && !conn;
     const roleTxt = lan.role === 'host' ? '房主' : (lan.role === 'guest' ? '队友' : '');
     const rttTxt = lan.rtt != null ? ` · ${lan.rtt}ms` : '';
     btnLanModal.classList.toggle('connected', conn);
-    btnLanModal.textContent = conn ? `🟢 已联机(${roleTxt}${rttTxt})` : '📡 局域网双人联机';
-    lanLiveBar.classList.toggle('show', conn);
+    btnLanModal.classList.toggle('reconnecting', reconn);
+    btnLanModal.textContent = conn
+      ? `🟢 已联机(${roleTxt}${rttTxt})`
+      : (reconn ? `🟠 重连中(${lan.lastRoomCode || '----'})` : '📡 局域网双人联机');
+    lanLiveBar.classList.toggle('show', conn || reconn);
+    lanLiveBar.classList.toggle('reconnecting', reconn);
+    document.getElementById('btnLanReconnectNow').style.display = reconn ? '' : 'none';
     if (conn) {
       lanLiveText.textContent = lan.role === 'host'
         ? `🟢 局域网已连接（房主${rttTxt}）· 选择下方任意游戏即可与队友同步开打`
@@ -1094,6 +1157,10 @@
         : '你已作为队友与房主连通！等待房主选择掼蛋或双升 80分，牌局将自动同步到你的屏幕。';
       document.getElementById('btnLanStartGD').style.display = lan.role === 'host' ? '' : 'none';
       document.getElementById('btnLanStartSS').style.display = lan.role === 'host' ? '' : 'none';
+    } else if (reconn) {
+      const prevRoleTxt = lan.lastRole === 'host' ? '房主' : '队友';
+      lanLiveText.textContent = `🟠 联机中断（房间 ${lan.lastRoomCode} · ${prevRoleTxt}），正在重连…`;
+      document.getElementById('lanReconnTitle').textContent = `🟠 联机暂时中断（房间 ${lan.lastRoomCode} · ${prevRoleTxt}）`;
     }
   }
 
@@ -1103,11 +1170,13 @@
     document.getElementById('lanViewHost').style.display = view === 'host' ? 'flex' : 'none';
     document.getElementById('lanViewGuest').style.display = view === 'guest' ? 'flex' : 'none';
     document.getElementById('lanViewConnected').style.display = view === 'connected' ? 'flex' : 'none';
+    document.getElementById('lanViewReconnecting').style.display = view === 'reconnecting' ? 'flex' : 'none';
   }
 
   function openLanModal() {
     setLanStatus('');
     if (lan.connected) showLanView('connected');
+    else if (lan.reconnecting) showLanView('reconnecting');
     else showLanView('picker');
     lanModal.classList.add('open');
   }
@@ -1364,7 +1433,11 @@
       const conn = pc.connectionState;
       if (ice === 'failed' || conn === 'failed') {
         if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
-        setLanStatus('❌ 局域网直连失败：请确认两台设备在同一 WiFi（且路由器未开启 AP 隔离），然后重新建房尝试。', true);
+        if ((lan.connected || lan.reconnecting) && !lan.manualDisconnect && lan.lastRoomCode) {
+          suspendAndReconnect('⚠ 局域网直连中断，正在尝试自动重连…');
+        } else {
+          setLanStatus('❌ 局域网直连失败：请确认两台设备在同一 WiFi（且路由器未开启 AP 隔离），然后重新建房尝试。', true);
+        }
       } else if ((ice === 'disconnected' || conn === 'disconnected') && lan.connected) {
         setLanStatus('⚠ 局域网连接波动，正在尝试恢复…', true);
       }
@@ -1383,19 +1456,80 @@
     }
   }
 
-  function cleanupLan(notifyFrames = true) {
+  function resetTransportOnly() {
     stopScanner();
     stopSignaling();
     if (lan.pingTimer) { clearInterval(lan.pingTimer); lan.pingTimer = null; }
     if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
     try { if (lan.dc) lan.dc.close(); } catch (e) {}
     try { if (lan.pc) lan.pc.close(); } catch (e) {}
-    const wasConnected = lan.connected;
-    lan.pc = null; lan.dc = null; lan.connected = false; lan.role = 'offline'; lan.rtt = null; lan.roomCode = '';
+    lan.pc = null; lan.dc = null;
+  }
+
+  function cleanupLan(notifyFrames = true) {
+    if (lan.reconnectTimer) { clearTimeout(lan.reconnectTimer); lan.reconnectTimer = null; }
+    resetTransportOnly();
+    const wasActive = lan.connected || lan.reconnecting;
+    lan.connected = false; lan.reconnecting = false; lan.role = 'offline'; lan.rtt = null; lan.roomCode = '';
+    lan.reconnectAttempt = 0;
+    if (notifyFrames) {
+      lan.lastRole = 'offline';
+      lan.lastRoomCode = '';
+      clearLanSession();
+    }
     updateLanHubUI();
-    if (notifyFrames && wasConnected) {
+    if (notifyFrames && wasActive) {
       postToFrame('guandan', { type: 'LAN_MODE', role: 'offline' });
       postToFrame('shuangsheng', { type: 'LAN_MODE', role: 'offline' });
+    }
+  }
+
+  function scheduleLanReconnect(delayMs) {
+    if (lan.reconnectTimer) clearTimeout(lan.reconnectTimer);
+    if (!lan.reconnecting || lan.connected || lan.manualDisconnect || !lan.lastRoomCode) return;
+    lan.reconnectTimer = setTimeout(() => {
+      lan.reconnectTimer = null;
+      triggerLanReconnect();
+    }, delayMs);
+  }
+
+  function triggerLanReconnect() {
+    if (!lan.reconnecting || lan.connected || lan.manualDisconnect || !lan.lastRoomCode) return;
+    lan.reconnectAttempt++;
+    if (lan.lastRole === 'host') {
+      const pc = lan.pc;
+      const needRestart = !lan.sigCleanup || !pc || pc.iceConnectionState === 'failed' || pc.connectionState === 'failed' || pc.connectionState === 'closed';
+      if (needRestart) {
+        startHostPairing(lan.lastRoomCode, { isReconnect: true });
+      }
+      if (lan.reconnectAttempt < 8) scheduleLanReconnect(7000);
+    } else if (lan.lastRole === 'guest') {
+      joinQuickRoom(lan.lastRoomCode, { isReconnect: true });
+      if (lan.reconnectAttempt < 8) scheduleLanReconnect(6000);
+    }
+  }
+
+  function suspendAndReconnect(reasonMsg) {
+    if (lan.manualDisconnect || !lan.lastRoomCode || lan.lastRole === 'offline') {
+      cleanupLan(true);
+      return;
+    }
+    const alreadyReconnecting = lan.reconnecting;
+    lan.connected = false;
+    lan.role = 'offline';
+    lan.reconnecting = true;
+    lan.rtt = null;
+    resetTransportOnly();
+    updateLanHubUI();
+    postToFrame('guandan', { type: 'LAN_SUSPENDED', role: lan.lastRole, roomCode: lan.lastRoomCode });
+    postToFrame('shuangsheng', { type: 'LAN_SUSPENDED', role: lan.lastRole, roomCode: lan.lastRoomCode });
+    if (lanModal.classList.contains('open')) {
+      showLanView('reconnecting');
+    }
+    setLanStatus(reasonMsg || `🟠 联机已断开，正在重连房间 ${lan.lastRoomCode}…`, true);
+    if (!alreadyReconnecting) {
+      lan.reconnectAttempt = 0;
+      scheduleLanReconnect(lan.lastRole === 'host' ? 300 : 1200);
     }
   }
 
@@ -1404,9 +1538,18 @@
     dc.onopen = () => {
       stopSignaling();
       if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
+      if (lan.reconnectTimer) { clearTimeout(lan.reconnectTimer); lan.reconnectTimer = null; }
+      const wasReconnect = lan.reconnecting;
+      lan.reconnecting = false;
+      lan.manualDisconnect = false;
+      lan.reconnectAttempt = 0;
       lan.role = role;
       lan.connected = true;
       lan.rtt = null;
+      const rc = lan.roomCode || lan.lastRoomCode;
+      lan.lastRoomCode = rc;
+      lan.lastRole = role;
+      saveLanSession(rc, role, activeGame);
       updateLanHubUI();
       showLanView('connected');
       setLanStatus('🟢 局域网直连已建立！', false);
@@ -1419,19 +1562,29 @@
       lanSendRaw({ type: 'PING', ts: Date.now() });
 
       // If a game is already open on Host, sync Guest straight into it!
-      if (role === 'host' && activeGame && hubOverlay.classList.contains('hidden')) {
+      if (role === 'host' && activeGame && (hubOverlay.classList.contains('hidden') || wasReconnect)) {
         lanModal.classList.remove('open');
         lanSendRaw({ type: 'OPEN_GAME', game: activeGame });
-        postToFrame(activeGame, { type: 'LAN_MODE', role: 'host', rtt: lan.rtt });
+        postToFrame(activeGame, { type: 'LAN_MODE', role: 'host', rtt: lan.rtt, resume: wasReconnect });
       }
     };
     dc.onclose = () => {
-      const was = lan.connected;
-      cleanupLan(true);
-      if (was) setLanStatus('联机已断开，已自动切回单机 AI 模式。', true);
+      if (lan.dc !== dc) return;
+      if (lan.connected && !lan.manualDisconnect && lan.lastRoomCode) {
+        suspendAndReconnect(`🟠 连接暂时中断，正在自动重连房间 ${lan.lastRoomCode}…`);
+      } else {
+        const was = lan.connected;
+        cleanupLan(true);
+        if (was) setLanStatus('联机已断开，已自动切回单机 AI 模式。', true);
+      }
     };
     dc.onerror = () => {
-      setLanStatus('联机通道异常，请检查两台设备是否在同一 WiFi。', true);
+      if (lan.dc !== dc) return;
+      if (!lan.manualDisconnect && lan.lastRoomCode && (lan.connected || lan.reconnecting)) {
+        setLanStatus('⚠ 局域网连接波动，正在尝试重连…', true);
+      } else {
+        setLanStatus('联机通道异常，请检查两台设备是否在同一 WiFi。', true);
+      }
     };
     dc.onmessage = (ev) => {
       let msg = null;
@@ -1456,17 +1609,25 @@
     };
   }
 
-  async function startHostPairing(customCode) {
-    cleanupLan(false);
-    showLanView('host');
+  async function startHostPairing(customCode, opts = {}) {
+    const isReconnect = !!opts.isReconnect;
+    lan.manualDisconnect = false;
+    if (isReconnect) {
+      resetTransportOnly();
+    } else {
+      cleanupLan(false);
+      showLanView('host');
+    }
     const roomCode = (typeof customCode === 'string' && /^\d{4}$/.test(customCode))
       ? customCode
       : String(1000 + Math.floor(Math.random() * 9000));
     lan.roomCode = roomCode;
+    lan.lastRoomCode = roomCode;
+    lan.lastRole = 'host';
     document.getElementById('lanHostRoomCode').textContent = roomCode;
     document.getElementById('lanHostOfferText').value = '';
     document.getElementById('lanHostAnswerInput').value = '';
-    setLanStatus('⏳ 正在生成房间 ' + roomCode + '…');
+    setLanStatus(isReconnect ? `🟠 正在重连房间 ${roomCode}，等待队友加入…` : ('⏳ 正在生成房间 ' + roomCode + '…'));
     try {
       const pc = createPeerConnection();
       lan.pc = pc;
@@ -1558,7 +1719,11 @@
         if (mqtt) { try { mqtt.close(); } catch (e) {} }
       };
 
-      setLanStatus(`✅ 房间 ${roomCode} 已就绪！把这 4 位数字告诉队友即可自动连入。`);
+      setLanStatus(
+        isReconnect
+          ? `🟠 已重新开放房间 ${roomCode}！等待队友自动重连或输入房号加入。`
+          : `✅ 房间 ${roomCode} 已就绪！把这 4 位数字告诉队友即可自动连入。`
+      );
     } catch (err) {
       setLanStatus('创建房间失败：' + (err && err.message ? err.message : err), true);
     }
@@ -1588,30 +1753,41 @@
   function startGuestPairing() {
     cleanupLan(false);
     showLanView('guest');
-    document.getElementById('lanGuestRoomInput').value = '';
+    const prevSess = loadLanSession();
+    const prefill = (prevSess && /^\d{4}$/.test(prevSess.roomCode)) ? prevSess.roomCode : '';
+    document.getElementById('lanGuestRoomInput').value = prefill;
     document.getElementById('lanGuestOfferInput').value = '';
     document.getElementById('lanGuestAnswerText').value = '';
     document.getElementById('lanGuestStep2').style.display = 'none';
-    setLanStatus('请输入房主屏幕上的 4 位数字房间号');
+    setLanStatus(prefill ? `已自动填入上次房间号 ${prefill}，直接点「加入房间」即可重连` : '请输入房主屏幕上的 4 位数字房间号');
     setTimeout(() => {
       try { document.getElementById('lanGuestRoomInput').focus(); } catch (e) {}
     }, 60);
   }
 
-  async function joinQuickRoom() {
+  async function joinQuickRoom(customCode, opts = {}) {
+    const isReconnect = !!opts.isReconnect;
     const inputEl = document.getElementById('lanGuestRoomInput');
-    const roomCode = (inputEl.value || '').replace(/\D/g, '').trim();
-    inputEl.value = roomCode;
+    const rawCode = typeof customCode === 'string' ? customCode : (inputEl.value || '');
+    const roomCode = rawCode.replace(/\D/g, '').trim();
+    if (!isReconnect) inputEl.value = roomCode;
     if (!/^\d{4}$/.test(roomCode)) {
       setLanStatus('请输入 4 位数字房间号', true);
       inputEl.focus();
       return;
     }
-    cleanupLan(false);
-    showLanView('guest');
-    inputEl.value = roomCode;
+    lan.manualDisconnect = false;
+    if (isReconnect) {
+      resetTransportOnly();
+    } else {
+      cleanupLan(false);
+      showLanView('guest');
+      inputEl.value = roomCode;
+    }
     document.getElementById('lanGuestStep2').style.display = 'none';
     lan.roomCode = roomCode;
+    lan.lastRoomCode = roomCode;
+    lan.lastRole = 'guest';
     setLanStatus(`⏳ 正在查找房间 ${roomCode}…`);
 
     const topic = ntfyTopic(roomCode);
@@ -1869,10 +2045,23 @@
 
   document.getElementById('btnLanStartGD').addEventListener('click', () => { lanModal.classList.remove('open'); openGame('guandan'); });
   document.getElementById('btnLanStartSS').addEventListener('click', () => { lanModal.classList.remove('open'); openGame('shuangsheng'); });
-  document.getElementById('btnLanDisconnect').addEventListener('click', () => {
+  function abortAndDisconnectLan() {
+    lan.manualDisconnect = true;
     cleanupLan(true);
     showLanView('picker');
     setLanStatus('已断开局域网联机，恢复单机离线模式。');
+  }
+  document.getElementById('btnLanDisconnect').addEventListener('click', abortAndDisconnectLan);
+  document.getElementById('btnLanAbortReconnect').addEventListener('click', abortAndDisconnectLan);
+  document.getElementById('btnLanReconnectNow').addEventListener('click', () => {
+    lan.reconnectAttempt = 0;
+    if (lan.lastRole === 'host') startHostPairing(lan.lastRoomCode, { isReconnect: true });
+    else if (lan.lastRole === 'guest') joinQuickRoom(lan.lastRoomCode, { isReconnect: true });
+  });
+  document.getElementById('btnLanModalReconnectNow').addEventListener('click', () => {
+    lan.reconnectAttempt = 0;
+    if (lan.lastRole === 'host') startHostPairing(lan.lastRoomCode, { isReconnect: true });
+    else if (lan.lastRole === 'guest') joinQuickRoom(lan.lastRoomCode, { isReconnect: true });
   });
 
   // Unified Backup / Restore
