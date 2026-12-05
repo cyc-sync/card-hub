@@ -179,6 +179,8 @@
   .sk-2 { background: rgba(52,211,153,0.2); color: #6ee7b7; }
   .sk-3 { background: rgba(96,165,250,0.22); color: #93c5fd; }
   .sk-4 { background: rgba(245,197,66,0.24); color: #fde047; }
+  .sk-lan { background: rgba(16,185,129,0.28); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.55); }
+  .icon-btn.lan-on { background: rgba(16,185,129,0.22); border-color: rgba(52,211,153,0.65); color: #a7f3d0; }
 
   .card-count-badge {
     margin-top: 4px;
@@ -865,6 +867,7 @@
       </div>
     </div>
     <div class="hud-actions">
+      <button class="icon-btn" id="btnLanStatus" title="局域网双人队友联机">📡 联机</button>
       <button class="icon-btn" id="btnUndo" title="悔牌（撤回上一手操作）" disabled>悔牌</button>
       <button class="icon-btn" id="btnLastTrick" title="查看上一轮出牌" disabled>上轮</button>
       <button class="icon-btn" id="btnCounter" title="开关记牌器">记牌器</button>
@@ -1908,8 +1911,11 @@
     lastPlaysBySeat: [null, null, null, null], // { type:'PLAY', play } | { type:'PASS' } | null
     lastCompletedTrick: null, // { playsBySeat: [...], winnerSeat }
     tracker: null,
-    phase: 'PLAYING', // 'PLAYING' | 'TRIBUTE_GIVE' | 'TRIBUTE_RETURN' | 'ROUND_OVER'
+    phase: 'PLAYING', // 'PLAYING' | 'TRIBUTE_GIVE' | 'TRIBUTE_RETURN' | 'TRIBUTE_WAIT' | 'ROUND_OVER'
     tributeInfo: null,
+    pendingTributeReturns: [],
+    netRole: 'offline', // 'offline' | 'host' | 'guest'
+    netRtt: null,
     hintIndex: 0,
     cachedHints: [],
     aiTimer: null
@@ -1938,7 +1944,7 @@
   function updateUndoButton() {
     const btn = document.getElementById('btnUndo');
     if (!btn) return;
-    btn.disabled = !(undoStack.length > 0 && (state.phase === 'PLAYING' || state.phase === 'TRIBUTE_RETURN'));
+    btn.disabled = !(!isLanActive() && undoStack.length > 0 && (state.phase === 'PLAYING' || state.phase === 'TRIBUTE_RETURN'));
   }
 
   function updateLastTrickButton() {
@@ -2042,6 +2048,7 @@
   }
 
   function autoSaveGame() {
+    if (isLanActive()) return; // Do not overwrite solo progress during LAN multiplayer
     try {
       if (!state.hands || (state.hands.every(h => h.length === 0) && state.phase !== 'ROUND_OVER')) return;
       localStorage.setItem(SAVE_AUTO_KEY, JSON.stringify(serializeGameState()));
@@ -2052,7 +2059,253 @@
   }
 
   function clearAutoSave() {
+    if (isLanActive()) return;
     try { localStorage.removeItem(SAVE_AUTO_KEY); } catch (e) {}
+  }
+
+  /* =========================================================================
+   * 6B. LAN 2-PLAYER TEAMMATE SYNC HELPERS (Host = Seat 0, Guest = Seat 2)
+   * ========================================================================= */
+  function isLanHost() { return state.netRole === 'host'; }
+  function isLanGuest() { return state.netRole === 'guest'; }
+  function isLanActive() { return state.netRole !== 'offline'; }
+  function rotSeat(s) { return (typeof s === 'number' && s >= 0) ? (s + 2) % 4 : s; }
+
+  function updateLanBadge() {
+    const btn = document.getElementById('btnLanStatus');
+    if (!btn) return;
+    if (state.netRole === 'host') {
+      btn.classList.add('lan-on');
+      btn.textContent = state.netRtt != null ? `🟢 房主·${state.netRtt}ms` : '🟢 房主联机';
+    } else if (state.netRole === 'guest') {
+      btn.classList.add('lan-on');
+      btn.textContent = state.netRtt != null ? `🟢 队友·${state.netRtt}ms` : '🟢 队友联机';
+    } else {
+      btn.classList.remove('lan-on');
+      btn.textContent = '📡 联机';
+    }
+  }
+
+  function sendLanPayload(payload) {
+    if (!isLanActive()) return;
+    try {
+      window.parent.postMessage({ type: 'LAN_SEND', game: 'guandan', payload }, '*');
+    } catch (e) {}
+  }
+
+  function buildGuestSnapshot(event = null) {
+    const maskHand = (arr) => Array.from({ length: arr.length }, (_, i) => ({ id: -1000 - i, hidden: true }));
+    const guestTrib = (state.pendingTributeReturns || []).find(t => t.seat === 2) || null;
+    let guestPhase = state.phase;
+    let guestTribInfo = null;
+    if (state.phase === 'TRIBUTE_RETURN' || state.phase === 'TRIBUTE_WAIT') {
+      if (guestTrib) {
+        guestPhase = 'TRIBUTE_RETURN';
+        guestTribInfo = {
+          targetSeat: rotSeat(guestTrib.targetSeat),
+          leadSeat: rotSeat(guestTrib.leadSeat),
+          received: guestTrib.received
+        };
+      } else {
+        guestPhase = 'TRIBUTE_WAIT';
+      }
+    }
+    const lct = state.lastCompletedTrick;
+    const snap = {
+      ourLevel: state.ourLevel,
+      oppLevel: state.oppLevel,
+      levelRank: state.levelRank,
+      defendingTeam: state.defendingTeam,
+      roundNum: state.roundNum,
+      aFailCount: Array.isArray(state.aFailCount) ? state.aFailCount.slice() : [0, 0],
+      matchWon: !!state.matchWon,
+      hands: [
+        state.hands[2],
+        maskHand(state.hands[3]),
+        maskHand(state.hands[0]),
+        maskHand(state.hands[1])
+      ],
+      turn: rotSeat(state.turn),
+      currentPlay: state.currentPlay,
+      lastPlaySeat: rotSeat(state.lastPlaySeat),
+      passCount: state.passCount,
+      finishOrder: state.finishOrder.map(rotSeat),
+      lastRoundFinishOrder: state.lastRoundFinishOrder.map(rotSeat),
+      lastPlaysBySeat: [
+        state.lastPlaysBySeat[2],
+        state.lastPlaysBySeat[3],
+        state.lastPlaysBySeat[0],
+        state.lastPlaysBySeat[1]
+      ],
+      lastCompletedTrick: lct ? {
+        playsBySeat: [lct.playsBySeat[2], lct.playsBySeat[3], lct.playsBySeat[0], lct.playsBySeat[1]],
+        winnerSeat: rotSeat(lct.winnerSeat)
+      } : null,
+      trackerRemaining: state.tracker ? { ...state.tracker.remaining } : null,
+      trackerWildRemaining: state.tracker ? state.tracker.wildRemaining : null,
+      phase: guestPhase,
+      tributeInfo: guestTribInfo,
+      skills: { 1: state.skills[3], 2: 3, 3: state.skills[1] }
+    };
+    let rotatedEvent = null;
+    if (event) {
+      rotatedEvent = { ...event };
+      if (event.bubble) {
+        rotatedEvent.bubble = { seat: rotSeat(event.bubble.seat), text: event.bubble.text };
+      }
+      if (event.resultModal) {
+        rotatedEvent.resultModal = {
+          ...event.resultModal,
+          fullOrder: event.resultModal.fullOrder.map(rotSeat),
+          handCounts: [
+            event.resultModal.handCounts[2],
+            event.resultModal.handCounts[3],
+            event.resultModal.handCounts[0],
+            event.resultModal.handCounts[1]
+          ]
+        };
+      }
+    }
+    return { kind: 'STATE_SYNC', state: snap, event: rotatedEvent };
+  }
+
+  function broadcastLanState(event = null) {
+    if (!isLanHost()) return;
+    sendLanPayload(buildGuestSnapshot(event));
+  }
+
+  function applyGuestSnapshot(msg) {
+    if (!isLanGuest() || !msg || !msg.state) return;
+    clearAITimer();
+    const s = msg.state;
+    const prevRound = state.roundNum;
+    const prevPhase = state.phase;
+    state.ourLevel = s.ourLevel;
+    state.oppLevel = s.oppLevel;
+    state.levelRank = s.levelRank;
+    state.defendingTeam = s.defendingTeam;
+    state.roundNum = s.roundNum;
+    if (Array.isArray(s.aFailCount)) state.aFailCount = s.aFailCount.slice();
+    state.matchWon = !!s.matchWon;
+    state.hands = s.hands;
+    sortHand(state.hands[0], state.levelRank, state.sortMode);
+    state.turn = s.turn;
+    state.currentPlay = s.currentPlay;
+    state.lastPlaySeat = s.lastPlaySeat;
+    state.passCount = s.passCount;
+    state.finishOrder = s.finishOrder || [];
+    state.lastRoundFinishOrder = s.lastRoundFinishOrder || [];
+    state.lastPlaysBySeat = s.lastPlaysBySeat || [null, null, null, null];
+    state.lastCompletedTrick = s.lastCompletedTrick || null;
+    state.phase = s.phase;
+    state.tributeInfo = s.tributeInfo || null;
+    if (s.skills) state.skills = { ...state.skills, ...s.skills };
+    state.tracker = createCardTracker(state.levelRank);
+    if (s.trackerRemaining) Object.assign(state.tracker.remaining, s.trackerRemaining);
+    if (typeof s.trackerWildRemaining === 'number') state.tracker.wildRemaining = s.trackerWildRemaining;
+    state.cachedHints = [];
+    state.hintIndex = 0;
+
+    // Reset selection/groups on new round, otherwise prune stale IDs
+    const validIds = new Set(state.hands[0].map(c => c.id));
+    if (s.roundNum !== prevRound || (prevPhase === 'ROUND_OVER' && s.phase !== 'ROUND_OVER')) {
+      state.selectedIds.clear();
+      state.customGroups = [];
+      state.sfCycleIdx = 0;
+      state.showWildHelper = false;
+      document.getElementById('resultModal').classList.remove('open');
+    } else {
+      for (const id of Array.from(state.selectedIds)) {
+        if (!validIds.has(id)) state.selectedIds.delete(id);
+      }
+      pruneCustomGroups();
+    }
+
+    renderAll();
+    updateUndoButton();
+    updateLastTrickButton();
+
+    const ev = msg.event;
+    if (ev) {
+      if (ev.sound === 'bomb') Sound.bomb();
+      else if (ev.sound === 'play') Sound.play();
+      else if (ev.sound === 'pass') Sound.pass();
+      else if (ev.sound === 'win') Sound.win();
+      else if (ev.sound === 'lose') Sound.lose();
+      if (ev.bubble && ev.bubble.text) showBubble(ev.bubble.seat, ev.bubble.text);
+      if (ev.banner) showBanner(ev.banner, ev.bannerDur || 1800);
+      if (ev.resultModal) {
+        const rm = ev.resultModal;
+        document.getElementById('resultTitle').textContent = rm.title;
+        document.getElementById('resultSubtitle').textContent = rm.subtitle;
+        const listEl = document.getElementById('resultRankList');
+        listEl.innerHTML = rm.fullOrder.map((seat, idx) => `
+          <div class="result-rank-item">
+            <span><strong>${RANK_TITLES[idx]}</strong> · ${SEAT_NAMES[seat]}</span>
+            <span style="color:${teamOf(seat)===0?'#7dd3fc':'#fca5a5'};font-weight:700;">
+              ${teamOf(seat)===0?'我方':'敌方'}${rm.handCounts[seat]>0?` (剩${rm.handCounts[seat]}张)`:''}
+            </span>
+          </div>
+        `).join('');
+        document.getElementById('resUsLvl').textContent = RANK_LABELS[state.ourLevel];
+        document.getElementById('resOppLvl').textContent = RANK_LABELS[state.oppLevel];
+        document.getElementById('btnNextRound').textContent = rm.matchWon ? '再来一场' : '下一局';
+        document.getElementById('btnNextRound').dataset.matchWon = rm.matchWon ? '1' : '0';
+        document.getElementById('resultModal').classList.add('open');
+      }
+    }
+  }
+
+  function handleGuestActionOnHost(msg) {
+    if (!isLanHost() || !msg) return;
+    if (msg.action === 'play') {
+      if (state.phase !== 'PLAYING' || state.turn !== 2) return;
+      const idSet = new Set(msg.cardIds || []);
+      const sel = state.hands[2].filter(c => idSet.has(c.id));
+      const mustLead = !state.currentPlay || state.lastPlaySeat === 2;
+      const parsed = analyzePlay(sel, state.levelRank, mustLead ? null : state.currentPlay.type);
+      if (!parsed || !canBeat(parsed, mustLead ? null : state.currentPlay)) return;
+      executePlay(2, parsed, '');
+    } else if (msg.action === 'pass') {
+      if (state.phase !== 'PLAYING' || state.turn !== 2) return;
+      const mustLead = !state.currentPlay || state.lastPlaySeat === 2;
+      if (mustLead) return;
+      executePass(2, '');
+    } else if (msg.action === 'returnTribute') {
+      if (state.phase !== 'TRIBUTE_RETURN' && state.phase !== 'TRIBUTE_WAIT') return;
+      const idx = (state.pendingTributeReturns || []).findIndex(t => t.seat === 2);
+      if (idx < 0) return;
+      const entry = state.pendingTributeReturns[idx];
+      const ret = state.hands[2].find(c => c.id === msg.cardId);
+      const hasEligibleLow = state.hands[2].some(c => !isWildcard(c, state.levelRank) && c.rank <= 10);
+      if (!ret || isWildcard(ret, state.levelRank) || (hasEligibleLow && ret.rank > 10)) return;
+      state.hands[2] = removeCards(state.hands[2], [ret]);
+      state.hands[entry.targetSeat].push(ret);
+      sortHand(state.hands[entry.targetSeat], state.levelRank, 'rank');
+      state.pendingTributeReturns.splice(idx, 1);
+      Sound.play();
+      if (state.pendingTributeReturns.length === 0) {
+        state.phase = 'PLAYING';
+        state.turn = entry.leadSeat;
+        state.tributeInfo = null;
+        renderAll();
+        const bText = `还贡完成 · ${SEAT_NAMES[state.turn]}先出`;
+        showBanner(bText, 1800);
+        broadcastLanState({ sound: 'play', banner: `还贡完成 · ${SEAT_NAMES[rotSeat(state.turn)]}先出` });
+        scheduleNextTurn();
+      } else {
+        renderAll();
+        showBanner('队友已完成还贡，等待你还贡', 1600);
+        broadcastLanState({ sound: 'play', banner: '你已完成还贡，等待房主队友还贡...' });
+      }
+    } else if (msg.action === 'nextRound') {
+      if (state.phase !== 'ROUND_OVER') return;
+      document.getElementById('resultModal').classList.remove('open');
+      if (msg.matchWon) startNewMatch();
+      else { state.roundNum++; startRound(); }
+    } else if (msg.action === 'newMatch') {
+      startNewMatch();
+    }
   }
 
   function restoreGameState(snap, sourceLabel = '上次对局', fromUndo = false) {
@@ -2356,9 +2609,14 @@
       }
       if (s > 0) {
         const tag = document.getElementById('skillTag' + s);
-        const sk = state.skills[s];
-        tag.textContent = SKILL_NAMES[sk];
-        tag.className = `skill-tag sk-${sk}`;
+        if (s === 2 && isLanActive()) {
+          tag.textContent = isLanHost() ? '联机队友' : '联机房主';
+          tag.className = 'skill-tag sk-lan';
+        } else {
+          const sk = state.skills[s];
+          tag.textContent = SKILL_NAMES[sk];
+          tag.className = `skill-tag sk-${sk}`;
+        }
       }
     }
 
@@ -2667,6 +2925,11 @@
     const bar = document.getElementById('actionBar');
     const isMyTurn = state.phase === 'PLAYING' && state.turn === 0 && state.hands[0].length > 0;
 
+    if (state.phase === 'TRIBUTE_WAIT') {
+      bar.innerHTML = `<span class="status-chip">等待队友完成还贡...</span>`;
+      return;
+    }
+
     if (state.phase === 'TRIBUTE_RETURN') {
       const selCards = state.hands[0].filter(c => state.selectedIds.has(c.id));
       const hasEligibleLow = state.hands[0].some(c => !isWildcard(c, state.levelRank) && c.rank <= 10);
@@ -2962,7 +3225,9 @@
     state.turn = state.lastRoundFinishOrder.length > 0 ? state.lastRoundFinishOrder[0] : 0;
     renderAll();
     autoSaveGame();
-    showBanner(`第 ${state.roundNum} 局开始 · 打 ${RANK_LABELS[state.levelRank]}`, 1700);
+    const startMsg = `第 ${state.roundNum} 局开始 · 打 ${RANK_LABELS[state.levelRank]}`;
+    showBanner(startMsg, 1700);
+    broadcastLanState({ banner: startMsg });
     scheduleNextTurn();
   }
 
@@ -2977,6 +3242,7 @@
       renderAll();
       autoSaveGame();
       showBanner('双大王抗贡！免进贡，头游先出', 2400);
+      broadcastLanState({ banner: '双大王抗贡！免进贡，头游先出', bannerDur: 2400 });
       scheduleNextTurn();
       return true;
     }
@@ -3004,13 +3270,21 @@
       tributes.push({ from: lastSeat, to: first, card: c });
     }
 
+    const firstLead = tributes[0].from; // Highest tributer leads!
+
     // Deliver tribute cards to winners
-    let playerNeedsReturn = null;
+    state.pendingTributeReturns = [];
+    let hostNeedsReturn = null;
+    let guestNeedsReturn = null;
     for (const t of tributes) {
       state.hands[t.to].push(t.card);
       sortHand(state.hands[t.to], state.levelRank, t.to === 0 ? state.sortMode : 'rank');
       if (t.to === 0) {
-        playerNeedsReturn = t;
+        hostNeedsReturn = t;
+        state.pendingTributeReturns.push({ seat: 0, targetSeat: t.from, leadSeat: firstLead, received: t.card });
+      } else if (t.to === 2 && isLanHost()) {
+        guestNeedsReturn = t;
+        state.pendingTributeReturns.push({ seat: 2, targetSeat: t.from, leadSeat: firstLead, received: t.card });
       } else {
         // AI returns immediately
         const ret = pickAIReturnCard(state.hands[t.to], state.levelRank);
@@ -3020,14 +3294,22 @@
       }
     }
 
-    const firstLead = tributes[0].from; // Highest tributer leads!
-
-    if (playerNeedsReturn) {
-      state.phase = 'TRIBUTE_RETURN';
-      state.tributeInfo = { targetSeat: playerNeedsReturn.from, leadSeat: firstLead, received: playerNeedsReturn.card };
+    if (state.pendingTributeReturns.length > 0) {
+      state.phase = hostNeedsReturn ? 'TRIBUTE_RETURN' : 'TRIBUTE_WAIT';
+      state.tributeInfo = hostNeedsReturn
+        ? { targetSeat: hostNeedsReturn.from, leadSeat: firstLead, received: hostNeedsReturn.card }
+        : null;
       renderAll();
       autoSaveGame();
-      showBanner(`${SEAT_NAMES[playerNeedsReturn.from]} 向你进贡 ${SUIT_SYM[playerNeedsReturn.card.suit]}${RANK_LABELS[playerNeedsReturn.card.rank]}，请还贡`, 3200);
+      if (hostNeedsReturn) {
+        showBanner(`${SEAT_NAMES[hostNeedsReturn.from]} 向你进贡 ${SUIT_SYM[hostNeedsReturn.card.suit]}${RANK_LABELS[hostNeedsReturn.card.rank]}，请还贡`, 3200);
+      } else {
+        showBanner('等待联机队友完成还贡...', 2600);
+      }
+      const guestBanner = guestNeedsReturn
+        ? `${SEAT_NAMES[rotSeat(guestNeedsReturn.from)]} 向你进贡 ${SUIT_SYM[guestNeedsReturn.card.suit]}${RANK_LABELS[guestNeedsReturn.card.rank]}，请还贡`
+        : '等待房主队友完成还贡...';
+      broadcastLanState({ banner: guestBanner, bannerDur: 3000 });
       return true;
     }
 
@@ -3037,6 +3319,8 @@
     autoSaveGame();
     const msg = tributes.map(t => `${SEAT_NAMES[t.from]}进贡${RANK_LABELS[t.card.rank]}`).join('，');
     showBanner(`${msg} · ${SEAT_NAMES[firstLead]}先出`, 2500);
+    const guestMsg = tributes.map(t => `${SEAT_NAMES[rotSeat(t.from)]}进贡${RANK_LABELS[t.card.rank]}`).join('，');
+    broadcastLanState({ banner: `${guestMsg} · ${SEAT_NAMES[rotSeat(firstLead)]}先出`, bannerDur: 2500 });
     scheduleNextTurn();
     return true;
   }
@@ -3049,20 +3333,37 @@
       showBanner('请选 1 张非逢人配且点数 ≤ 10 的牌还贡', 1500);
       return;
     }
-    pushUndoSnapshot();
     const ret = sel[0];
+    if (isLanGuest()) {
+      state.selectedIds.clear();
+      Sound.play();
+      sendLanPayload({ kind: 'GUEST_ACTION', action: 'returnTribute', cardId: ret.id });
+      return;
+    }
+    pushUndoSnapshot();
     state.hands[0] = removeCards(state.hands[0], [ret]);
     state.hands[state.tributeInfo.targetSeat].push(ret);
     sortHand(state.hands[state.tributeInfo.targetSeat], state.levelRank, 'rank');
     state.selectedIds.clear();
+    const leadSeat = state.tributeInfo.leadSeat;
+    state.tributeInfo = null;
+    state.pendingTributeReturns = (state.pendingTributeReturns || []).filter(t => t.seat !== 0);
+
+    Sound.play();
+    if (state.pendingTributeReturns.length > 0) {
+      state.phase = 'TRIBUTE_WAIT';
+      renderAll();
+      showBanner('你已完成还贡，等待队友还贡...', 1800);
+      broadcastLanState({ sound: 'play', banner: '房主队友已完成还贡，等待你还贡' });
+      return;
+    }
 
     state.phase = 'PLAYING';
-    state.turn = state.tributeInfo.leadSeat;
-    state.tributeInfo = null;
-    Sound.play();
+    state.turn = leadSeat;
     renderAll();
     autoSaveGame();
     showBanner(`还贡完成 · ${SEAT_NAMES[state.turn]}先出`, 1800);
+    broadcastLanState({ sound: 'play', banner: `还贡完成 · ${SEAT_NAMES[rotSeat(state.turn)]}先出` });
     scheduleNextTurn();
   }
 
@@ -3109,8 +3410,13 @@
       showBanner('牌型不合法或压不住上家', 1300);
       return;
     }
-    pushUndoSnapshot();
     state.selectedIds.clear();
+    if (isLanGuest()) {
+      Sound.play();
+      sendLanPayload({ kind: 'GUEST_ACTION', action: 'play', cardIds: sel.map(c => c.id) });
+      return;
+    }
+    pushUndoSnapshot();
     executePlay(0, parsed, '');
   }
 
@@ -3118,8 +3424,13 @@
     if (state.phase !== 'PLAYING' || state.turn !== 0) return;
     const mustLead = !state.currentPlay || state.lastPlaySeat === 0;
     if (mustLead) return;
-    pushUndoSnapshot();
     state.selectedIds.clear();
+    if (isLanGuest()) {
+      Sound.pass();
+      sendLanPayload({ kind: 'GUEST_ACTION', action: 'pass' });
+      return;
+    }
+    pushUndoSnapshot();
     executePass(0, '');
   }
 
@@ -3147,14 +3458,20 @@
     if (thought) showBubble(seat, thought);
 
     // Check if seat just finished all cards
+    let finishBannerForGuest = null;
     if (state.hands[seat].length === 0) {
       state.finishOrder.push(seat);
       const rankTitle = RANK_TITLES[state.finishOrder.length - 1];
       showBanner(`${SEAT_NAMES[seat]} 获 ${rankTitle}！`, 1600);
+      finishBannerForGuest = `${SEAT_NAMES[rotSeat(seat)]} 获 ${rankTitle}！`;
       if (checkRoundOver()) return;
     }
 
-    advanceTurn();
+    advanceTurn({
+      sound: play.bombTier > 0 ? 'bomb' : 'play',
+      bubble: thought ? { seat, text: thought } : null,
+      banner: finishBannerForGuest
+    });
   }
 
   function executePass(seat, thought) {
@@ -3167,10 +3484,13 @@
     state.passCount++;
     Sound.pass();
     if (thought) showBubble(seat, thought);
-    advanceTurn();
+    advanceTurn({
+      sound: 'pass',
+      bubble: thought ? { seat, text: thought } : null
+    });
   }
 
-  function advanceTurn() {
+  function advanceTurn(netEvent = null) {
     // Count how many OTHER active players exist
     const activeSeats = [0, 1, 2, 3].filter(s => state.hands[s].length > 0);
     if (activeSeats.length <= 1) {
@@ -3195,6 +3515,7 @@
       state.turn = nxt;
       renderAll();
       autoSaveGame();
+      broadcastLanState(netEvent);
       scheduleNextTurn();
       return;
     }
@@ -3216,6 +3537,11 @@
       autoSaveGame();
       showBanner(`${SEAT_NAMES[jiefengSeat]} 接风！`, 1600);
       if (jiefengSeat > 0) showBubble(jiefengSeat, '接风！');
+      broadcastLanState({
+        ...(netEvent || {}),
+        banner: `${SEAT_NAMES[rotSeat(jiefengSeat)]} 接风！`,
+        bubble: { seat: jiefengSeat, text: '接风！' }
+      });
       scheduleNextTurn();
       return;
     }
@@ -3223,6 +3549,7 @@
     state.turn = nxt;
     renderAll();
     autoSaveGame();
+    broadcastLanState(netEvent);
     scheduleNextTurn();
   }
 
@@ -3306,14 +3633,26 @@
     document.getElementById('btnNextRound').textContent = matchWon ? '再来一场' : '下一局';
     document.getElementById('btnNextRound').dataset.matchWon = matchWon ? '1' : '0';
     document.getElementById('resultModal').classList.add('open');
+    broadcastLanState({
+      sound: winTeam === 0 ? 'win' : 'lose',
+      resultModal: {
+        title: document.getElementById('resultTitle').textContent,
+        subtitle: document.getElementById('resultSubtitle').textContent,
+        matchWon,
+        fullOrder,
+        handCounts: [state.hands[0].length, state.hands[1].length, state.hands[2].length, state.hands[3].length]
+      }
+    });
   }
 
   let isHubPaused = false;
   function scheduleNextTurn() {
     clearAITimer();
     if (isHubPaused) return;
+    if (isLanGuest()) return; // Guest never runs AI
     if (state.phase !== 'PLAYING') return;
     if (state.turn === 0) return; // Wait for human player
+    if (isLanHost() && state.turn === 2) return; // Wait for LAN teammate (Seat 2)
 
     const seat = state.turn;
     const decision = decideAIMove(state, seat);
@@ -3494,12 +3833,85 @@
       }
     } else if (ev.data.type === 'SYNC_SOUND') {
       syncSoundButton();
+    } else if (ev.data.type === 'LAN_MODE') {
+      const prevRole = state.netRole;
+      state.netRole = ev.data.role || 'offline';
+      if (typeof ev.data.rtt === 'number') state.netRtt = ev.data.rtt;
+      if (state.netRole === 'offline') state.netRtt = null;
+      updateLanBadge();
+      updateUndoButton();
+      if (state.netRole === 'host') {
+        clearAITimer();
+        if (prevRole !== 'host') {
+          startNewMatch();
+          showBanner('🟢 局域网双人队友模式已开启（你是房主）', 2200);
+        } else {
+          renderAll();
+          broadcastLanState();
+        }
+      } else if (state.netRole === 'guest') {
+        clearAITimer();
+        document.getElementById('resultModal').classList.remove('open');
+        renderAll();
+        showBanner('🟢 已连接房主，正在同步牌局...', 2000);
+        sendLanPayload({ kind: 'GUEST_READY' });
+      } else if (prevRole !== 'offline') {
+        const pendingIdx = (state.pendingTributeReturns || []).findIndex(t => t.seat === 2);
+        if (pendingIdx >= 0 && (state.phase === 'TRIBUTE_WAIT' || state.phase === 'TRIBUTE_RETURN')) {
+          const entry = state.pendingTributeReturns[pendingIdx];
+          const ret = pickAIReturnCard(state.hands[2], state.levelRank);
+          state.hands[2] = removeCards(state.hands[2], [ret]);
+          state.hands[entry.targetSeat].push(ret);
+          sortHand(state.hands[entry.targetSeat], state.levelRank, entry.targetSeat === 0 ? state.sortMode : 'rank');
+          state.pendingTributeReturns.splice(pendingIdx, 1);
+          if (state.pendingTributeReturns.length === 0) {
+            state.phase = 'PLAYING';
+            state.turn = entry.leadSeat;
+            state.tributeInfo = null;
+          }
+        }
+        showBanner('联机已断开，已切回单机 AI 模式', 2200);
+        renderAll();
+        if (state.phase === 'PLAYING' && state.turn !== 0) scheduleNextTurn();
+      }
+    } else if (ev.data.type === 'LAN_RTT') {
+      state.netRtt = ev.data.rtt;
+      updateLanBadge();
+    } else if (ev.data.type === 'LAN_RECV') {
+      const p = ev.data.payload;
+      if (!p) return;
+      if (isLanGuest() && p.kind === 'STATE_SYNC') {
+        applyGuestSnapshot(p);
+      } else if (isLanHost() && p.kind === 'GUEST_READY') {
+        broadcastLanState();
+      } else if (isLanHost() && p.kind === 'GUEST_ACTION') {
+        handleGuestActionOnHost(p);
+      }
     }
   });
-  document.getElementById('btnResultNewMatch').addEventListener('click', startNewMatch);
+  const btnLanStatus = document.getElementById('btnLanStatus');
+  if (btnLanStatus) {
+    btnLanStatus.addEventListener('click', () => {
+      try { window.parent.postMessage({ type: 'OPEN_LAN_MODAL' }, '*'); } catch (e) {}
+    });
+  }
+  document.getElementById('btnResultNewMatch').addEventListener('click', () => {
+    document.getElementById('resultModal').classList.remove('open');
+    if (isLanGuest()) {
+      sendLanPayload({ kind: 'GUEST_ACTION', action: 'newMatch' });
+    } else {
+      startNewMatch();
+    }
+  });
   document.getElementById('btnNextRound').addEventListener('click', (e) => {
     document.getElementById('resultModal').classList.remove('open');
-    if (e.currentTarget.dataset.matchWon === '1') {
+    const isWon = e.currentTarget.dataset.matchWon === '1';
+    if (isLanGuest()) {
+      sendLanPayload({ kind: 'GUEST_ACTION', action: 'nextRound', matchWon: isWon });
+      showBanner('已请求下一局，等待房主发牌...', 1600);
+      return;
+    }
+    if (isWon) {
       startNewMatch();
     } else {
       state.roundNum++;

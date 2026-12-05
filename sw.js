@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-card-hub-pwa-v6';
+const CACHE_NAME = 'offline-card-hub-pwa-v7';
 const ASSETS = [
   './',
   './index.html',

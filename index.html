@@ -286,6 +286,77 @@
     .card-desc { display: none; }
     .enter-btn { padding: 7px 12px; font-size: 12.5px; }
   }
+
+  /* LAN Multiplayer Banner & Modal */
+  .lan-live-bar {
+    width: 100%; display: none; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; border-radius: 14px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 78, 59, 0.36));
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    color: #d1fae5; font-size: 12.5px; font-weight: 700;
+  }
+  .lan-live-bar.show { display: flex; }
+  .lan-btn-prominent {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.22));
+    border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0;
+  }
+  .lan-btn-prominent.connected {
+    background: linear-gradient(135deg, #10b981, #059669);
+    border-color: #6ee7b7; color: #052e1e; font-weight: 800;
+  }
+  .lan-modal { max-width: 620px; max-height: 90dvh; overflow-y: auto; }
+  .lan-role-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  }
+  .lan-role-card {
+    background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.14);
+    border-radius: 14px; padding: 14px 12px; text-align: left; cursor: pointer;
+    color: #f3f6f4; display: flex; flex-direction: column; gap: 6px;
+    transition: border-color 0.15s, background 0.15s, transform 0.1s;
+  }
+  .lan-role-card:hover { border-color: var(--gold); background: rgba(245,197,66,0.09); }
+  .lan-role-card:active { transform: scale(0.98); }
+  .lan-role-title { font-size: 15px; font-weight: 800; color: #ffe89e; }
+  .lan-role-sub { font-size: 11.5px; color: #b7d1c3; line-height: 1.45; }
+  .lan-step-box {
+    background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .lan-step-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12.5px; font-weight: 800; color: #ffe89e;
+  }
+  .lan-qr-row {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .lan-qr-wrap {
+    background: #fff; padding: 8px; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35); flex-shrink: 0;
+  }
+  .lan-qr-wrap canvas { display: block; width: 156px; height: 156px; image-rendering: pixelated; }
+  .lan-qr-side { flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 8px; }
+  .lan-code-input {
+    width: 100%; min-height: 64px; resize: vertical;
+    background: rgba(4, 14, 10, 0.86); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 9px; padding: 7px 9px; color: #e4f0e9;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    user-select: text; -webkit-user-select: text;
+  }
+  .lan-btn-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .lan-connected-panel {
+    background: rgba(16,185,129,0.14); border: 1px solid rgba(52,211,153,0.45);
+    border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .lan-scan-video {
+    width: 100%; max-height: 210px; border-radius: 10px; background: #000;
+    object-fit: cover; display: none;
+  }
+  .lan-scan-video.show { display: block; }
+  @media (max-width: 520px) {
+    .lan-role-grid { grid-template-columns: 1fr; }
+    .lan-qr-wrap canvas { width: 140px; height: 140px; }
+  }
 </style>
 </head>
 <body>
@@ -297,9 +368,16 @@
     <div id="hubOverlay">
       <div class="hub-inner">
         <div class="hub-header">
-          <div class="hub-badge">✈ 100% 离线 PWA · iOS 添加一次畅玩两款</div>
+          <div class="hub-badge">✈ 100% 离线 PWA &amp; 📡 同WiFi局域网双人队友联机</div>
           <h1 class="hub-title">离线牌馆</h1>
           <p class="hub-sub">随时一键切换，切换时自动暂停与本地存档</p>
+        </div>
+
+        <div class="lan-live-bar" id="lanLiveBar">
+          <span id="lanLiveText">🟢 局域网双人队友已连接</span>
+          <div style="display:flex;gap:6px;">
+            <button class="hub-chip-btn" id="btnLanManageInline" type="button">房间状态</button>
+          </div>
         </div>
 
         <div class="hub-grid">
@@ -344,6 +422,7 @@
 
         <div class="hub-toolbar">
           <button class="hub-chip-btn resume-bar-btn" id="btnReturnCurrent" type="button">↩ 返回当前牌局</button>
+          <button class="hub-chip-btn lan-btn-prominent" id="btnLanModal" type="button">📡 局域网双人联机</button>
           <button class="hub-chip-btn" id="btnHubSound" type="button" title="全局音效开关（两款游戏同步）">🔊 音效：开</button>
           <button class="hub-chip-btn" id="btnAutoResume" type="button" title="下次打开离线牌馆时自动进入上次玩的游戏">⏩ 启动直进：关</button>
           <button class="hub-chip-btn" id="btnBackupModal" type="button">💾 备份/恢复存档</button>
@@ -376,6 +455,111 @@
           <div class="hub-status-msg" id="backupStatus"></div>
           <button class="hub-chip-btn active" id="btnImportText" type="button">✅ 从文本恢复</button>
         </div>
+      </div>
+    </div>
+
+    <!-- LAN 2-Player Teammate Multiplayer Modal -->
+    <div class="hub-modal-backdrop" id="lanModal">
+      <div class="hub-modal lan-modal">
+        <div class="hub-modal-head">
+          <h3 class="hub-modal-title">📡 局域网双人队友联机（同 WiFi 直连）</h3>
+          <button class="hub-modal-close" id="btnCloseLan" type="button">✕</button>
+        </div>
+        <p class="hub-modal-desc" id="lanIntroDesc">
+          两台设备连接<strong>同一 WiFi</strong>（或同一手机热点）即可点对点直连，<strong>无需服务器、断网也能连</strong>。联机后你与好友坐<strong>对家当队友</strong>，共同对抗两位 AI 对手，掼蛋与双升 80 分通用！
+        </p>
+
+        <!-- View 0: Role Picker -->
+        <div id="lanViewPicker" class="lan-role-grid">
+          <button class="lan-role-card" id="btnLanCreateHost" type="button">
+            <span class="lan-role-title">👑 我是房主（创建房间）</span>
+            <span class="lan-role-sub">生成房间邀请码/二维码发给队友，由房主发牌与托管 AI 对手。</span>
+          </button>
+          <button class="lan-role-card" id="btnLanJoinGuest" type="button">
+            <span class="lan-role-title">🤝 加入房间（作为队友）</span>
+            <span class="lan-role-sub">输入或扫码房主的邀请码，生成回复码发回即可加入坐对家。</span>
+          </button>
+        </div>
+
+        <!-- View 1: Host Pairing Flow -->
+        <div id="lanViewHost" style="display:none;flex-direction:column;gap:10px;">
+          <div class="lan-step-box">
+            <div class="lan-step-head">
+              <span>第 1 步：把「房间邀请码」发给队友</span>
+              <button class="hub-chip-btn" id="btnLanHostBack" type="button">← 重新选择</button>
+            </div>
+            <div class="lan-qr-row">
+              <div class="lan-qr-wrap"><canvas id="lanHostQr" width="160" height="160"></canvas></div>
+              <div class="lan-qr-side">
+                <textarea class="lan-code-input" id="lanHostOfferText" readonly placeholder="正在收集局域网地址…"></textarea>
+                <div class="lan-btn-row">
+                  <button class="hub-chip-btn active" id="btnCopyHostOffer" type="button">📋 一键复制邀请码</button>
+                </div>
+                <div style="font-size:11px;color:#9db8aa;">微信/隔空投送粘贴给队友，或让队友用相机扫二维码复制</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lan-step-box">
+            <div class="lan-step-head"><span>第 2 步：填入队友发回的「回复码」</span></div>
+            <video id="lanHostVideo" class="lan-scan-video" playsinline muted></video>
+            <textarea class="lan-code-input" id="lanHostAnswerInput" placeholder="粘贴队友发回的 CH2:... 回复码"></textarea>
+            <div class="lan-btn-row">
+              <button class="hub-chip-btn" id="btnPasteHostAnswer" type="button">📥 粘贴</button>
+              <button class="hub-chip-btn" id="btnScanHostAnswer" type="button" style="display:none;">📷 扫码</button>
+              <button class="hub-chip-btn active" id="btnConnectHost" type="button">✅ 确认连接</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 2: Guest Pairing Flow -->
+        <div id="lanViewGuest" style="display:none;flex-direction:column;gap:10px;">
+          <div class="lan-step-box">
+            <div class="lan-step-head">
+              <span>第 1 步：填入房主的「房间邀请码」</span>
+              <button class="hub-chip-btn" id="btnLanGuestBack" type="button">← 重新选择</button>
+            </div>
+            <video id="lanGuestVideo" class="lan-scan-video" playsinline muted></video>
+            <textarea class="lan-code-input" id="lanGuestOfferInput" placeholder="粘贴房主发来的 CH1:... 邀请码"></textarea>
+            <div class="lan-btn-row">
+              <button class="hub-chip-btn" id="btnPasteGuestOffer" type="button">📥 粘贴</button>
+              <button class="hub-chip-btn" id="btnScanGuestOffer" type="button" style="display:none;">📷 扫码</button>
+              <button class="hub-chip-btn active" id="btnGenGuestAnswer" type="button">⚡ 生成回复码</button>
+            </div>
+          </div>
+
+          <div class="lan-step-box" id="lanGuestStep2" style="display:none;">
+            <div class="lan-step-head"><span>第 2 步：把「回复码」发给房主确认</span></div>
+            <div class="lan-qr-row">
+              <div class="lan-qr-wrap"><canvas id="lanGuestQr" width="160" height="160"></canvas></div>
+              <div class="lan-qr-side">
+                <textarea class="lan-code-input" id="lanGuestAnswerText" readonly></textarea>
+                <div class="lan-btn-row">
+                  <button class="hub-chip-btn active" id="btnCopyGuestAnswer" type="button">📋 一键复制回复码</button>
+                </div>
+                <div style="font-size:11px;color:#a7f3d0;">⏳ 房主确认后将自动连通进入牌局…</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 3: Connected Status -->
+        <div id="lanViewConnected" class="lan-connected-panel" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14.5px;color:#6ee7b7;" id="lanConnTitle">🟢 局域网直连成功！</strong>
+            <span style="font-size:12px;color:#d1fae5;" id="lanConnRtt">延迟：-- ms</span>
+          </div>
+          <div style="font-size:12px;color:#cfe2d7;line-height:1.5;" id="lanConnTip">
+            房主在下方选择「掼蛋」或「双升 80分」即可同步开打；你与好友自动坐对家当队友，单机存档不会被覆盖。
+          </div>
+          <div class="lan-btn-row" id="lanQuickLaunchRow">
+            <button class="hub-chip-btn active" id="btnLanStartGD" type="button">♠ 开打双人掼蛋</button>
+            <button class="hub-chip-btn active" id="btnLanStartSS" type="button">♛ 开打双人双升 80分</button>
+            <button class="hub-chip-btn" id="btnLanDisconnect" type="button" style="border-color:rgba(248,113,113,0.5);color:#fecaca;">🔌 断开联机</button>
+          </div>
+        </div>
+
+        <div class="hub-status-msg" id="lanStatusMsg"></div>
       </div>
     </div>
   </div>
@@ -512,13 +696,23 @@
     }
   }
 
-  function openGame(key) {
+  function openGame(key, fromLanRemote = false) {
     if (!GAME_URLS[key]) return;
+    if (lan.connected && lan.role === 'guest' && !fromLanRemote) {
+      openLanModal();
+      setLanStatus('你当前是联机队友，请等待房主选择游戏开局（或先断开联机玩单机）。');
+      return;
+    }
     if (activeGame && activeGame !== key) {
       postToFrame(activeGame, { type: 'PAUSE_GAME' });
     }
     const wasLoaded = loaded[key];
     if (!wasLoaded) {
+      frames[key].addEventListener('load', () => {
+        if (lan.connected) {
+          postToFrame(key, { type: 'LAN_MODE', role: lan.role, rtt: lan.rtt });
+        }
+      }, { once: true });
       const inlineMap = window.__INLINE_GAME_HTML__;
       if (inlineMap && inlineMap[key]) {
         frames[key].srcdoc = inlineMap[key];
@@ -532,9 +726,17 @@
     frames.shuangsheng.classList.toggle('active', key === 'shuangsheng');
     activeGame = key;
     hubOverlay.classList.add('hidden');
-    try { localStorage.setItem(LAST_GAME_KEY, key); } catch (e) {}
+    if (!lan.connected) {
+      try { localStorage.setItem(LAST_GAME_KEY, key); } catch (e) {}
+    }
     if (wasLoaded) {
       postToFrame(key, { type: 'RESUME_GAME' });
+      if (lan.connected) {
+        postToFrame(key, { type: 'LAN_MODE', role: lan.role, rtt: lan.rtt });
+      }
+    }
+    if (lan.connected && lan.role === 'host') {
+      lanSendRaw({ type: 'OPEN_GAME', game: key });
     }
   }
 
@@ -604,7 +806,651 @@
       openHub();
     } else if (ev.data.type === 'GAME_SAVED') {
       refreshProgressBadges();
+    } else if (ev.data.type === 'OPEN_LAN_MODAL') {
+      openLanModal();
+    } else if (ev.data.type === 'LAN_SEND') {
+      if (lan.connected) {
+        lanSendRaw({ type: 'GAME_MSG', game: ev.data.game, payload: ev.data.payload });
+      }
     }
+  });
+
+  // =========================================================================
+  // Pure-JS Offline QR Code Encoder (ISO/IEC 18004, Byte Mode, ECC Level L)
+  // =========================================================================
+  const MiniQR = (() => {
+    const VER_L = [
+      null,
+      [26, 7, 1, 19, 0, 0], [44, 10, 1, 34, 0, 0], [70, 15, 1, 55, 0, 0], [100, 20, 1, 80, 0, 0],
+      [134, 26, 1, 108, 0, 0], [172, 18, 2, 68, 0, 0], [196, 20, 2, 78, 0, 0], [242, 24, 2, 97, 0, 0],
+      [292, 30, 2, 116, 0, 0], [346, 18, 2, 68, 2, 69], [404, 20, 4, 81, 0, 0], [466, 24, 2, 92, 2, 93],
+      [532, 26, 4, 107, 0, 0], [581, 30, 3, 115, 1, 116], [655, 22, 5, 87, 1, 88], [733, 24, 5, 98, 1, 99],
+      [815, 28, 1, 107, 5, 108], [901, 30, 5, 120, 1, 121], [991, 28, 3, 113, 4, 114], [1085, 28, 3, 107, 5, 108]
+    ];
+    const ALIGN_POS = [
+      [], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+      [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62],
+      [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78], [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90]
+    ];
+    const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+    for (let i = 0, x = 1; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+    const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+    function rsRemainder(data, ecLen) {
+      let gen = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const next = new Array(gen.length + 1).fill(0);
+        const f = EXP[i];
+        for (let j = 0; j < gen.length; j++) { next[j] ^= gen[j]; next[j + 1] ^= gfMul(gen[j], f); }
+        gen = next;
+      }
+      const res = new Uint8Array(ecLen);
+      for (let i = 0; i < data.length; i++) {
+        const factor = data[i] ^ res[0];
+        for (let j = 0; j < ecLen - 1; j++) res[j] = res[j + 1];
+        res[ecLen - 1] = 0;
+        if (factor !== 0) for (let j = 0; j < ecLen; j++) res[j] ^= gfMul(gen[j + 1], factor);
+      }
+      return res;
+    }
+    function formatBits(mask) {
+      const data = (1 << 3) | mask;
+      let rem = data << 10;
+      for (let i = 14; i >= 10; i--) if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
+      return ((data << 10) | rem) ^ 0x5412;
+    }
+    function versionBits(ver) {
+      let rem = ver << 12;
+      for (let i = 17; i >= 12; i--) if ((rem >>> i) & 1) rem ^= 0x1f25 << (i - 12);
+      return (ver << 12) | rem;
+    }
+    function renderToCanvas(canvas, text) {
+      const bytes = new TextEncoder().encode(text);
+      let ver = 0;
+      for (let v = 1; v < VER_L.length; v++) {
+        const info = VER_L[v];
+        const totalDataCW = info[2] * info[3] + info[4] * info[5];
+        if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= totalDataCW * 8) { ver = v; break; }
+      }
+      if (!ver) return false;
+      const [, ecPerBlock, g1B, g1D, g2B, g2D] = VER_L[ver];
+      const totalDataCW = g1B * g1D + g2B * g2D;
+      const bitBuf = [];
+      const pushBits = (val, n) => { for (let i = n - 1; i >= 0; i--) bitBuf.push((val >>> i) & 1); };
+      pushBits(0b0100, 4);
+      pushBits(bytes.length, ver < 10 ? 8 : 16);
+      for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+      for (let i = 0; i < 4 && bitBuf.length < totalDataCW * 8; i++) bitBuf.push(0);
+      while (bitBuf.length % 8 !== 0) bitBuf.push(0);
+      const dataCW = [];
+      for (let i = 0; i < bitBuf.length; i += 8) {
+        let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bitBuf[i + j]; dataCW.push(b);
+      }
+      let pt = 0;
+      while (dataCW.length < totalDataCW) { dataCW.push(pt === 0 ? 0xec : 0x11); pt ^= 1; }
+      const blocks = [], ecBlocks = [];
+      let off = 0;
+      for (let i = 0; i < g1B; i++) { const b = dataCW.slice(off, off + g1D); off += g1D; blocks.push(b); ecBlocks.push(rsRemainder(b, ecPerBlock)); }
+      for (let i = 0; i < g2B; i++) { const b = dataCW.slice(off, off + g2D); off += g2D; blocks.push(b); ecBlocks.push(rsRemainder(b, ecPerBlock)); }
+      const finalCW = [];
+      const maxLen = Math.max(g1D, g2D);
+      for (let i = 0; i < maxLen; i++) for (let b = 0; b < blocks.length; b++) if (i < blocks[b].length) finalCW.push(blocks[b][i]);
+      for (let i = 0; i < ecPerBlock; i++) for (let b = 0; b < ecBlocks.length; b++) finalCW.push(ecBlocks[b][i]);
+
+      const size = ver * 4 + 17;
+      const mod = Array.from({ length: size }, () => new Uint8Array(size));
+      const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+      const setFn = (r, c, v) => { if (r >= 0 && r < size && c >= 0 && c < size) { mod[r][c] = v ? 1 : 0; isFunc[r][c] = 1; } };
+      const drawFinder = (r0, c0) => {
+        for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+          const on = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6) && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+          setFn(r0 + dr, c0 + dc, on);
+        }
+      };
+      drawFinder(0, 0); drawFinder(0, size - 7); drawFinder(size - 7, 0);
+      for (let i = 8; i < size - 8; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+      const pos = ALIGN_POS[ver];
+      for (let i = 0; i < pos.length; i++) for (let j = 0; j < pos.length; j++) {
+        const r0 = pos[i], c0 = pos[j];
+        if ((r0 === 6 && c0 === 6) || (r0 === 6 && c0 === size - 7) || (r0 === size - 7 && c0 === 6)) continue;
+        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setFn(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+      }
+      for (let i = 0; i <= 8; i++) if (i !== 6) { setFn(8, i, 0); setFn(i, 8, 0); }
+      for (let i = 0; i < 8; i++) { setFn(8, size - 1 - i, 0); setFn(size - 1 - i, 8, 0); }
+      setFn(size - 8, 8, 1);
+      if (ver >= 7) {
+        const vb = versionBits(ver);
+        for (let i = 0; i < 18; i++) {
+          const bit = (vb >>> i) & 1, r = Math.floor(i / 3), c = size - 11 + (i % 3);
+          setFn(r, c, bit); setFn(c, r, bit);
+        }
+      }
+      let bitIdx = 0;
+      const totalBits = finalCW.length * 8;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        const upward = (((right + 1) >>> 1) & 1) === 0;
+        for (let step = 0; step < size; step++) {
+          const r = upward ? (size - 1 - step) : step;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = right - dx;
+            if (!isFunc[r][c]) {
+              mod[r][c] = bitIdx < totalBits ? ((finalCW[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) : 0;
+              bitIdx++;
+            }
+          }
+        }
+      }
+      for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (!isFunc[r][c] && ((r + c) % 2 === 0)) mod[r][c] ^= 1;
+      const fb = formatBits(0);
+      for (let i = 0; i <= 5; i++) mod[8][i] = (fb >>> (14 - i)) & 1;
+      mod[8][7] = (fb >>> 8) & 1; mod[8][8] = (fb >>> 7) & 1; mod[7][8] = (fb >>> 6) & 1;
+      for (let i = 0; i <= 5; i++) mod[5 - i][8] = (fb >>> (5 - i)) & 1;
+      for (let i = 0; i < 8; i++) mod[8][size - 1 - i] = (fb >>> i) & 1;
+      for (let i = 0; i < 7; i++) mod[size - 1 - i][8] = (fb >>> (14 - i)) & 1;
+
+      const quiet = 3;
+      const dim = size + quiet * 2;
+      const px = Math.max(2, Math.floor(240 / dim));
+      canvas.width = dim * px;
+      canvas.height = dim * px;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (mod[r][c]) ctx.fillRect((c + quiet) * px, (r + quiet) * px, px, px);
+        }
+      }
+      return true;
+    }
+    return { renderToCanvas };
+  })();
+
+  // =========================================================================
+  // WebRTC LAN Direct P2P Manager (2-Player Teammate Mode, Zero Server)
+  // =========================================================================
+  const lan = {
+    role: 'offline', // 'offline' | 'host' | 'guest'
+    connected: false,
+    pc: null,
+    dc: null,
+    rtt: null,
+    pingTimer: null,
+    connectTimer: null,
+    scanStream: null
+  };
+
+  const lanModal = document.getElementById('lanModal');
+  const lanStatusMsg = document.getElementById('lanStatusMsg');
+  const lanLiveBar = document.getElementById('lanLiveBar');
+  const lanLiveText = document.getElementById('lanLiveText');
+  const btnLanModal = document.getElementById('btnLanModal');
+
+  function setLanStatus(msg, isErr = false) {
+    lanStatusMsg.textContent = msg || '';
+    lanStatusMsg.classList.toggle('err', isErr);
+  }
+
+  function stopScanner() {
+    if (lan.scanStream) {
+      lan.scanStream.getTracks().forEach(t => t.stop());
+      lan.scanStream = null;
+    }
+    ['lanHostVideo', 'lanGuestVideo'].forEach(id => {
+      const v = document.getElementById(id);
+      if (v) { v.srcObject = null; v.classList.remove('show'); }
+    });
+  }
+
+  function updateLanHubUI() {
+    const conn = lan.connected;
+    const roleTxt = lan.role === 'host' ? '房主' : (lan.role === 'guest' ? '队友' : '');
+    const rttTxt = lan.rtt != null ? ` · ${lan.rtt}ms` : '';
+    btnLanModal.classList.toggle('connected', conn);
+    btnLanModal.textContent = conn ? `🟢 已联机(${roleTxt}${rttTxt})` : '📡 局域网双人联机';
+    lanLiveBar.classList.toggle('show', conn);
+    if (conn) {
+      lanLiveText.textContent = lan.role === 'host'
+        ? `🟢 局域网已连接（房主${rttTxt}）· 选择下方任意游戏即可与队友同步开打`
+        : `🟢 局域网已连接（队友${rttTxt}）· 等待房主选择游戏开局`;
+      document.getElementById('lanConnTitle').textContent = `🟢 局域网直连成功（${roleTxt}）`;
+      document.getElementById('lanConnRtt').textContent = lan.rtt != null ? `局域网延迟：${lan.rtt} ms` : '局域网直连中';
+      document.getElementById('lanConnTip').textContent = lan.role === 'host'
+        ? '你已作为房主与好友连通！点击下方按钮或返回牌馆选择游戏，好友手机将自动同步进入对局。'
+        : '你已作为队友与房主连通！等待房主选择掼蛋或双升 80分，牌局将自动同步到你的屏幕。';
+      document.getElementById('btnLanStartGD').style.display = lan.role === 'host' ? '' : 'none';
+      document.getElementById('btnLanStartSS').style.display = lan.role === 'host' ? '' : 'none';
+    }
+  }
+
+  function showLanView(view) {
+    stopScanner();
+    document.getElementById('lanViewPicker').style.display = view === 'picker' ? 'grid' : 'none';
+    document.getElementById('lanViewHost').style.display = view === 'host' ? 'flex' : 'none';
+    document.getElementById('lanViewGuest').style.display = view === 'guest' ? 'flex' : 'none';
+    document.getElementById('lanViewConnected').style.display = view === 'connected' ? 'flex' : 'none';
+  }
+
+  function openLanModal() {
+    setLanStatus('');
+    if (lan.connected) showLanView('connected');
+    else showLanView('picker');
+    lanModal.classList.add('open');
+  }
+
+  function b64urlEncode(u8) {
+    let bin = '';
+    for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64urlDecode(str) {
+    let s = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  function pruneSdp(sdp) {
+    const keepPrefixes = [
+      'v=', 'o=', 's=', 't=', 'a=group:', 'm=application', 'c=',
+      'a=ice-ufrag:', 'a=ice-pwd:', 'a=ice-options:', 'a=fingerprint:',
+      'a=setup:', 'a=mid:', 'a=sctp-port:', 'a=max-message-size:'
+    ];
+    const lines = sdp.split(/\r?\n/).filter(Boolean);
+    const out = [];
+    const cands = [];
+    for (const l of lines) {
+      if (l.startsWith('a=candidate:')) {
+        if (l.includes(' typ host') || l.includes(' typ srflx')) cands.push(l);
+      } else if (keepPrefixes.some(p => l.startsWith(p))) {
+        out.push(l);
+      }
+    }
+    const candScore = (c) => {
+      const parts = c.trim().split(/\s+/);
+      const proto = (parts[2] || '').toLowerCase();
+      const addr = (parts[4] || '').toLowerCase();
+      const isTcp = proto === 'tcp';
+      let base = 4;
+      if (c.includes(' typ host')) {
+        if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(addr)) base = 0;
+        else if (addr.endsWith('.local')) base = 1;
+        else if (/^\d+\.\d+\.\d+\.\d+$/.test(addr)) base = 2;
+        else base = 3;
+      }
+      return base + (isTcp ? 10 : 0);
+    };
+    cands.sort((a, b) => candScore(a) - candScore(b));
+    for (const c of cands.slice(0, 8)) out.push(c);
+    return out.join('\r\n') + '\r\n';
+  }
+
+  async function encodeSignal(prefix, desc) {
+    const compact = JSON.stringify({ t: desc.type === 'offer' ? 'o' : 'a', s: pruneSdp(desc.sdp) });
+    const raw = new TextEncoder().encode(compact);
+    if (typeof CompressionStream === 'function') {
+      try {
+        const cs = new CompressionStream('deflate-raw');
+        const w = cs.writable.getWriter();
+        w.write(raw);
+        w.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        return prefix + 'z:' + b64urlEncode(new Uint8Array(buf));
+      } catch (e) {}
+    }
+    return prefix + 'r:' + b64urlEncode(raw);
+  }
+
+  async function decodeSignal(code) {
+    const clean = (code || '').trim().replace(/\s+/g, '');
+    const m = clean.match(/^CH[12]([zr]):([A-Za-z0-9_-]+)$/);
+    if (!m) throw new Error('邀请码格式不正确，请确认完整复制了 CH1.../CH2...');
+    const mode = m[1];
+    const bytes = b64urlDecode(m[2]);
+    let jsonStr = '';
+    if (mode === 'z') {
+      if (typeof DecompressionStream !== 'function') throw new Error('当前浏览器版本不支持解压，请升级 iOS/浏览器');
+      const ds = new DecompressionStream('deflate-raw');
+      const w = ds.writable.getWriter();
+      w.write(bytes);
+      w.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      jsonStr = new TextDecoder().decode(buf);
+    } else {
+      jsonStr = new TextDecoder().decode(bytes);
+    }
+    const obj = JSON.parse(jsonStr);
+    return { type: obj.t === 'o' ? 'offer' : 'answer', sdp: obj.s };
+  }
+
+  function createPeerConnection() {
+    if (typeof RTCPeerConnection === 'undefined') {
+      throw new Error('当前浏览器不支持 WebRTC 局域网直连');
+    }
+    return new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.qq.com:3478' },
+        { urls: 'stun:stun.l.google.com:19302' }
+      ]
+    });
+  }
+
+  function waitIceGathering(pc, maxMs = 1500) {
+    return new Promise((resolve) => {
+      if (pc.iceGatheringState === 'complete') { resolve(); return; }
+      let done = false;
+      let hasHost = false;
+      let settleTimer = null;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (settleTimer) clearTimeout(settleTimer);
+        resolve();
+      };
+      const timer = setTimeout(finish, maxMs);
+      pc.addEventListener('icegatheringstatechange', () => {
+        if (pc.iceGatheringState === 'complete') finish();
+      });
+      pc.addEventListener('icecandidate', (ev) => {
+        if (!ev.candidate) { finish(); return; }
+        if (ev.candidate.candidate && ev.candidate.candidate.includes(' typ host')) hasHost = true;
+        if (hasHost) {
+          if (settleTimer) clearTimeout(settleTimer);
+          settleTimer = setTimeout(finish, 350);
+        }
+      });
+    });
+  }
+
+  function wirePeerConnection(pc) {
+    const onState = () => {
+      if (lan.pc !== pc) return;
+      const ice = pc.iceConnectionState;
+      const conn = pc.connectionState;
+      if (ice === 'failed' || conn === 'failed') {
+        if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
+        setLanStatus('❌ 局域网直连失败：请确认两台设备在同一 WiFi（且路由器未开启 AP 隔离），然后重新建房尝试。', true);
+      } else if ((ice === 'disconnected' || conn === 'disconnected') && lan.connected) {
+        setLanStatus('⚠ 局域网连接波动，正在尝试恢复…', true);
+      }
+    };
+    pc.addEventListener('iceconnectionstatechange', onState);
+    pc.addEventListener('connectionstatechange', onState);
+  }
+
+  function lanSendRaw(obj) {
+    if (!lan.dc || lan.dc.readyState !== 'open') return false;
+    try {
+      lan.dc.send(JSON.stringify(obj));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function cleanupLan(notifyFrames = true) {
+    stopScanner();
+    if (lan.pingTimer) { clearInterval(lan.pingTimer); lan.pingTimer = null; }
+    if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
+    try { if (lan.dc) lan.dc.close(); } catch (e) {}
+    try { if (lan.pc) lan.pc.close(); } catch (e) {}
+    const wasConnected = lan.connected;
+    lan.pc = null; lan.dc = null; lan.connected = false; lan.role = 'offline'; lan.rtt = null;
+    updateLanHubUI();
+    if (notifyFrames && wasConnected) {
+      postToFrame('guandan', { type: 'LAN_MODE', role: 'offline' });
+      postToFrame('shuangsheng', { type: 'LAN_MODE', role: 'offline' });
+    }
+  }
+
+  function wireDataChannel(dc, role) {
+    lan.dc = dc;
+    dc.onopen = () => {
+      if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
+      lan.role = role;
+      lan.connected = true;
+      lan.rtt = null;
+      updateLanHubUI();
+      showLanView('connected');
+      setLanStatus('🟢 局域网直连已建立！', false);
+
+      // Start RTT heartbeat
+      if (lan.pingTimer) clearInterval(lan.pingTimer);
+      lan.pingTimer = setInterval(() => {
+        if (lan.connected) lanSendRaw({ type: 'PING', ts: Date.now() });
+      }, 3000);
+      lanSendRaw({ type: 'PING', ts: Date.now() });
+
+      // If a game is already open on Host, sync Guest straight into it!
+      if (role === 'host' && activeGame && hubOverlay.classList.contains('hidden')) {
+        lanModal.classList.remove('open');
+        lanSendRaw({ type: 'OPEN_GAME', game: activeGame });
+        postToFrame(activeGame, { type: 'LAN_MODE', role: 'host', rtt: lan.rtt });
+      }
+    };
+    dc.onclose = () => {
+      const was = lan.connected;
+      cleanupLan(true);
+      if (was) setLanStatus('联机已断开，已自动切回单机 AI 模式。', true);
+    };
+    dc.onerror = () => {
+      setLanStatus('联机通道异常，请检查两台设备是否在同一 WiFi。', true);
+    };
+    dc.onmessage = (ev) => {
+      let msg = null;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!msg || !msg.type) return;
+      if (msg.type === 'PING') {
+        lanSendRaw({ type: 'PONG', ts: msg.ts });
+      } else if (msg.type === 'PONG') {
+        lan.rtt = Math.max(1, Date.now() - (msg.ts || Date.now()));
+        updateLanHubUI();
+        if (activeGame) postToFrame(activeGame, { type: 'LAN_RTT', rtt: lan.rtt });
+      } else if (msg.type === 'OPEN_GAME') {
+        if (lan.role === 'guest' && GAME_URLS[msg.game]) {
+          lanModal.classList.remove('open');
+          openGame(msg.game, true);
+        }
+      } else if (msg.type === 'GAME_MSG') {
+        if (msg.game && loaded[msg.game]) {
+          postToFrame(msg.game, { type: 'LAN_RECV', payload: msg.payload });
+        }
+      }
+    };
+  }
+
+  async function startHostPairing() {
+    cleanupLan(false);
+    showLanView('host');
+    document.getElementById('lanHostOfferText').value = '';
+    document.getElementById('lanHostAnswerInput').value = '';
+    setLanStatus('⏳ 正在生成局域网房间邀请码…');
+    try {
+      const pc = createPeerConnection();
+      lan.pc = pc;
+      wirePeerConnection(pc);
+      const dc = pc.createDataChannel('cardhub', { ordered: true });
+      wireDataChannel(dc, 'host');
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitIceGathering(pc, 1500);
+      if (!pc.localDescription || !/a=candidate:/.test(pc.localDescription.sdp)) {
+        setLanStatus('⚠ 未获取到局域网地址，请确认已连接 WiFi 且浏览器未禁用 WebRTC。', true);
+        return;
+      }
+      const code = await encodeSignal('CH1', pc.localDescription);
+      document.getElementById('lanHostOfferText').value = code;
+      const qrCanvas = document.getElementById('lanHostQr');
+      const qrOk = MiniQR.renderToCanvas(qrCanvas, code);
+      if (!qrOk && qrCanvas) {
+        const ctx = qrCanvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, qrCanvas.width, qrCanvas.height);
+      }
+      setLanStatus(
+        qrOk
+          ? '✅ 房间邀请码已生成！请发给队友，然后粘贴队友发回的回复码。'
+          : '✅ 房间邀请码已生成！（邀请码较长，二维码已省略，请直接点「一键复制」发给队友）'
+      );
+    } catch (err) {
+      setLanStatus('创建房间失败：' + (err && err.message ? err.message : err), true);
+    }
+  }
+
+  async function hostAcceptAnswer() {
+    const raw = document.getElementById('lanHostAnswerInput').value.trim();
+    if (!raw) { setLanStatus('请先粘贴队友发回的回复码（CH2...）', true); return; }
+    if (!lan.pc) { setLanStatus('房间未初始化，请重新创建房间', true); return; }
+    if (lan.connectTimer) { clearTimeout(lan.connectTimer); lan.connectTimer = null; }
+    setLanStatus('⏳ 正在建立局域网直连…');
+    try {
+      const desc = await decodeSignal(raw);
+      if (desc.type !== 'answer') throw new Error('这不是队友的回复码（应以 CH2 开头）');
+      await lan.pc.setRemoteDescription(desc);
+      lan.connectTimer = setTimeout(() => {
+        if (!lan.connected) {
+          setLanStatus('⚠ 直连超时：请确认两台设备在同一 WiFi 且未开启 AP 隔离，或重新建房再试。', true);
+        }
+      }, 12000);
+    } catch (err) {
+      setLanStatus('连接失败：' + (err && err.message ? err.message : err), true);
+    }
+  }
+
+  function startGuestPairing() {
+    cleanupLan(false);
+    showLanView('guest');
+    document.getElementById('lanGuestOfferInput').value = '';
+    document.getElementById('lanGuestAnswerText').value = '';
+    document.getElementById('lanGuestStep2').style.display = 'none';
+    setLanStatus('请粘贴或扫码房主发来的房间邀请码（CH1...）');
+  }
+
+  async function guestGenerateAnswer() {
+    const raw = document.getElementById('lanGuestOfferInput').value.trim();
+    if (!raw) { setLanStatus('请先粘贴房主的房间邀请码（CH1...）', true); return; }
+    setLanStatus('⏳ 正在生成回复码…');
+    try {
+      cleanupLan(false);
+      showLanView('guest');
+      document.getElementById('lanGuestOfferInput').value = raw;
+      const offerDesc = await decodeSignal(raw);
+      if (offerDesc.type !== 'offer') throw new Error('这不是房主的邀请码（应以 CH1 开头）');
+      const pc = createPeerConnection();
+      lan.pc = pc;
+      wirePeerConnection(pc);
+      pc.ondatachannel = (ev) => wireDataChannel(ev.channel, 'guest');
+      await pc.setRemoteDescription(offerDesc);
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await waitIceGathering(pc, 1500);
+      if (!pc.localDescription || !/a=candidate:/.test(pc.localDescription.sdp)) {
+        setLanStatus('⚠ 未获取到局域网地址，请确认已连接 WiFi 且浏览器未禁用 WebRTC。', true);
+        return;
+      }
+      const code = await encodeSignal('CH2', pc.localDescription);
+      document.getElementById('lanGuestAnswerText').value = code;
+      document.getElementById('lanGuestStep2').style.display = 'flex';
+      const qrCanvas = document.getElementById('lanGuestQr');
+      const qrOk = MiniQR.renderToCanvas(qrCanvas, code);
+      if (!qrOk && qrCanvas) {
+        const ctx = qrCanvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, qrCanvas.width, qrCanvas.height);
+      }
+      setLanStatus(
+        qrOk
+          ? '✅ 回复码已生成！请发给房主，房主点确认后将自动连通。'
+          : '✅ 回复码已生成！（回复码较长，二维码已省略，请直接点「一键复制」发给房主）'
+      );
+    } catch (err) {
+      setLanStatus('解析邀请码失败：' + (err && err.message ? err.message : err), true);
+    }
+  }
+
+  async function startCameraScan(videoId, targetInputId, onDetected) {
+    if (typeof BarcodeDetector === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setLanStatus('当前浏览器不支持网页内直接扫码，请用系统相机扫码复制文本或通过微信/隔空投送粘贴。', true);
+      return;
+    }
+    stopScanner();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      lan.scanStream = stream;
+      const video = document.getElementById(videoId);
+      video.srcObject = stream;
+      video.classList.add('show');
+      await video.play();
+      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+      const tick = async () => {
+        if (!lan.scanStream) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            document.getElementById(targetInputId).value = codes[0].rawValue;
+            stopScanner();
+            onDetected();
+            return;
+          }
+        } catch (e) {}
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    } catch (e) {
+      setLanStatus('无法打开摄像头，请改用复制粘贴。', true);
+    }
+  }
+
+  if (typeof BarcodeDetector !== 'undefined') {
+    document.getElementById('btnScanHostAnswer').style.display = '';
+    document.getElementById('btnScanGuestOffer').style.display = '';
+  }
+
+  btnLanModal.addEventListener('click', openLanModal);
+  document.getElementById('btnLanManageInline').addEventListener('click', openLanModal);
+  document.getElementById('btnCloseLan').addEventListener('click', () => { stopScanner(); lanModal.classList.remove('open'); });
+  lanModal.addEventListener('click', (e) => { if (e.target === lanModal) { stopScanner(); lanModal.classList.remove('open'); } });
+
+  document.getElementById('btnLanCreateHost').addEventListener('click', startHostPairing);
+  document.getElementById('btnLanJoinGuest').addEventListener('click', startGuestPairing);
+  document.getElementById('btnLanHostBack').addEventListener('click', () => { cleanupLan(false); showLanView('picker'); setLanStatus(''); });
+  document.getElementById('btnLanGuestBack').addEventListener('click', () => { cleanupLan(false); showLanView('picker'); setLanStatus(''); });
+
+  document.getElementById('btnCopyHostOffer').addEventListener('click', async () => {
+    const txt = document.getElementById('lanHostOfferText').value;
+    if (!txt) return;
+    try { await navigator.clipboard.writeText(txt); setLanStatus('✅ 已复制房间邀请码！发给队友粘贴即可。'); }
+    catch (e) { document.getElementById('lanHostOfferText').select(); document.execCommand('copy'); setLanStatus('✅ 已复制房间邀请码！'); }
+  });
+  document.getElementById('btnPasteHostAnswer').addEventListener('click', async () => {
+    try { document.getElementById('lanHostAnswerInput').value = await navigator.clipboard.readText(); }
+    catch (e) { setLanStatus('请长按输入框手动粘贴。', true); }
+  });
+  document.getElementById('btnScanHostAnswer').addEventListener('click', () => startCameraScan('lanHostVideo', 'lanHostAnswerInput', hostAcceptAnswer));
+  document.getElementById('btnConnectHost').addEventListener('click', hostAcceptAnswer);
+
+  document.getElementById('btnPasteGuestOffer').addEventListener('click', async () => {
+    try { document.getElementById('lanGuestOfferInput').value = await navigator.clipboard.readText(); }
+    catch (e) { setLanStatus('请长按输入框手动粘贴。', true); }
+  });
+  document.getElementById('btnScanGuestOffer').addEventListener('click', () => startCameraScan('lanGuestVideo', 'lanGuestOfferInput', guestGenerateAnswer));
+  document.getElementById('btnGenGuestAnswer').addEventListener('click', guestGenerateAnswer);
+  document.getElementById('btnCopyGuestAnswer').addEventListener('click', async () => {
+    const txt = document.getElementById('lanGuestAnswerText').value;
+    if (!txt) return;
+    try { await navigator.clipboard.writeText(txt); setLanStatus('✅ 已复制回复码！发给房主确认即可连通。'); }
+    catch (e) { document.getElementById('lanGuestAnswerText').select(); document.execCommand('copy'); setLanStatus('✅ 已复制回复码！'); }
+  });
+
+  document.getElementById('btnLanStartGD').addEventListener('click', () => { lanModal.classList.remove('open'); openGame('guandan'); });
+  document.getElementById('btnLanStartSS').addEventListener('click', () => { lanModal.classList.remove('open'); openGame('shuangsheng'); });
+  document.getElementById('btnLanDisconnect').addEventListener('click', () => {
+    cleanupLan(true);
+    showLanView('picker');
+    setLanStatus('已断开局域网联机，恢复单机离线模式。');
   });
 
   // Unified Backup / Restore
