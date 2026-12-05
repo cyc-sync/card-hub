@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-card-hub-pwa-v11';
+const CACHE_NAME = 'offline-card-hub-pwa-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,12 @@ const ASSETS = [
   './games/shuangsheng.html',
   './shared/sound.js',
   './shared/guandan-engine.js',
-  './shared/shuangsheng-engine.js'
+  './shared/shuangsheng-engine.js',
+  './shared/danzero-weights.js',
+  './shared/danzero-net.js',
+  './shared/guandan-actions.js',
+  './shared/danzero-encoder.js',
+  './shared/danzero-ai.js'
 ];
 
 function isValidResponse(reqUrl, resp) {

@@ -32,13 +32,15 @@ const payloadJson = JSON.stringify({
   shuangsheng: shuangshengHtml
 }).replace(/</g, '\\u003c');
 
-const injection = `<script>\nwindow.__INLINE_GAME_HTML__ = ${payloadJson};\n</script>\n<script>`;
-const marker = '\n<script>\n(() => {';
-if (!hubHtml.includes(marker)) {
+const eol = hubHtml.includes('\r\n') ? '\r\n' : '\n';
+const injection = `<script>${eol}window.__INLINE_GAME_HTML__ = ${payloadJson};${eol}</script>${eol}<script>`;
+// index.html may be checked out with CRLF endings, so match either style.
+const marker = /\r?\n<script>\r?\n\(\(\) => \{/;
+if (!marker.test(hubHtml)) {
   throw new Error('Could not find hub script marker in index.html');
 }
 
-const standaloneHtml = hubHtml.replace(marker, () => `\n${injection}\n(() => {`);
+const standaloneHtml = hubHtml.replace(marker, () => `${eol}${injection}${eol}(() => {`);
 
 const distDir = path.join(rootDir, 'dist');
 fs.mkdirSync(distDir, { recursive: true });

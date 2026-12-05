@@ -5,6 +5,8 @@
   "description": "Offline PWA Card Hub for Guandan (掼蛋) and Shuangsheng / 80-Points (双升)",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "build:singlefile": "node scripts/build-singlefile.mjs"
+    "build:singlefile": "node scripts/build-singlefile.mjs",
+    "arena": "node scripts/arena.mjs",
+    "calibrate": "node scripts/calibrate.mjs"
   }
 }

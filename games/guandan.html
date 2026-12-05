@@ -1061,7 +1061,7 @@
       <div class="setting-row">
         <div>
           <div class="setting-label" style="color:#7dd3fc;">队友 · 北（对家）</div>
-          <div class="setting-sub">影响配合送牌、让牌与接风意识</div>
+          <div class="setting-sub">DanZero 模型档位：越高越会配合送牌与接风</div>
         </div>
         <div class="seg-ctrl" data-seat-skill="2">
           <button class="seg-opt" data-val="1">新手</button>
@@ -1073,7 +1073,7 @@
       <div class="setting-row">
         <div>
           <div class="setting-label" style="color:#fca5a5;">对手 · 西（上家）</div>
-          <div class="setting-sub">影响顶牌卡位、炸弹时机与记牌</div>
+          <div class="setting-sub">DanZero 模型档位：越高越少失误</div>
         </div>
         <div class="seg-ctrl" data-seat-skill="3">
           <button class="seg-opt" data-val="1">新手</button>
@@ -1085,7 +1085,7 @@
       <div class="setting-row">
         <div>
           <div class="setting-label" style="color:#fca5a5;">对手 · 东（下家）</div>
-          <div class="setting-sub">影响抢牌权、报牌冲刺与末局计算</div>
+          <div class="setting-sub">DanZero 模型档位：越高越少失误</div>
         </div>
         <div class="seg-ctrl" data-seat-skill="1">
           <button class="seg-opt" data-val="1">新手</button>
@@ -1093,6 +1093,10 @@
           <button class="seg-opt" data-val="3">老手</button>
           <button class="seg-opt" data-val="4">大师</button>
         </div>
+      </div>
+      <div class="setting-sub" style="margin-top:4px;line-height:1.5;">
+        四档使用同一个 DanZero 强化学习模型，只有“选牌策略”不同：
+        对大师胜率约 <strong>新手 15% · 普通 30% · 老手 42% · 大师 50%（基准）</strong>
       </div>
     </div>
 
@@ -1176,7 +1180,7 @@
       <li><strong>级牌与逢人配</strong>：当前打的点数为<strong>级牌</strong>（仅次于大小王）；两张<strong>红桃级牌（配）</strong>可作百搭，组成顺子、同花顺、三连对、钢板、三带二或炸弹。</li>
       <li><strong>炸弹大小</strong>：4炸 &lt; 5炸 &lt; <strong>同花顺</strong> &lt; 6炸 &lt; 7炸 &lt; 8炸+ &lt; <strong>天王炸（四王）</strong>。</li>
       <li><strong>升级与接风</strong>：头游+二游（双下）升3级，头游+三游（单下）升2级，头游+末游升1级；出完最后手无人压牌时，由队友<strong>接风</strong>领出。</li>
-      <li><strong>四档拟真 AI</strong>：借鉴开源掼蛋 AI 的<strong>剩牌手数评估</strong>与<strong>牌权推演</strong>——新手偏贪心易拆牌；普通稳健理牌；老手懂让牌送队友、卡下家、留炸弹；大师额外结合<strong>记牌器顶天牌判定</strong>与<strong>末局两手必胜搜索</strong>。</li>
+      <li><strong>四档 AI = DanZero 强化学习模型</strong>：内置源自 <strong>DanZero</strong>（论文 arXiv:2210.17087）的 Q 网络，权重取自开源项目 <a href="https://github.com/Choysang/rlcard-guandan" target="_blank" rel="noopener" style="color:#93c5fd;">Choysang/rlcard-guandan</a>（MIT）。四档共用同一网络，只改变“从模型评分里挑动作”的策略，因此强弱可以用<strong>对大师胜率</strong>标定：新手≈15%、普通≈30%、老手≈42%、大师=贪心最优。规则、进贡还贡与接风仍由本游戏规则引擎裁决。</li>
     </ul>
     <div style="display:flex;justify-content:flex-end;margin-top:10px;">
       <button class="btn btn-play" id="btnCloseRulesOk">知道了</button>
@@ -1200,6 +1204,12 @@
 
 <script src="../shared/sound.js"></script>
 <script src="../shared/guandan-engine.js"></script>
+<!-- DanZero (reinforcement-learning) AI: weights, network, rules, encoder, bridge -->
+<script src="../shared/danzero-weights.js"></script>
+<script src="../shared/danzero-net.js"></script>
+<script src="../shared/guandan-actions.js"></script>
+<script src="../shared/danzero-encoder.js"></script>
+<script src="../shared/danzero-ai.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1995,7 +2005,13 @@
     netRtt: null,
     hintIndex: 0,
     cachedHints: [],
-    aiTimer: null
+    aiTimer: null,
+    // DanZero bookkeeping: every action of the current deal (in the reference
+    // implementation's format) plus the per-seat history trackers. Both are
+    // plain JSON so autosave / undo / load stay exact.
+    dzTrace: [],
+    dzObservers: {},
+    dzStats: { decisions: 0, fallbacks: 0 }
   };
 
   const SAVE_AUTO_KEY = 'guandan_offline_autosave_v1';
@@ -2120,7 +2136,9 @@
       trackerPassTypes: state.tracker ? state.tracker.passTypes : null,
       phase: state.phase,
       tributeInfo: state.tributeInfo,
-      customGroups: state.customGroups
+      customGroups: state.customGroups,
+      dzTrace: state.dzTrace,
+      dzObservers: state.dzObservers
     };
   }
 
@@ -2411,6 +2429,10 @@
     state.phase = snap.phase || 'PLAYING';
     state.tributeInfo = snap.tributeInfo || null;
     state.customGroups = Array.isArray(snap.customGroups) ? snap.customGroups : [];
+    // DanZero history: missing on pre-DanZero saves -> start clean (the seat
+    // still plays, it just remembers less about the deal so far).
+    state.dzTrace = Array.isArray(snap.dzTrace) ? snap.dzTrace : [];
+    state.dzObservers = (snap.dzObservers && typeof snap.dzObservers === 'object') ? snap.dzObservers : {};
     state.selectedIds.clear();
     state.cachedHints = [];
     state.hintIndex = 0;
@@ -3511,6 +3533,8 @@
     state.tracker = createCardTracker(state.levelRank);
     state.cachedHints = [];
     state.hintIndex = 0;
+    state.dzTrace = [];
+    state.dzObservers = {};
 
     // Deal 108 cards
     const deck = shuffle(createDeck());
@@ -3757,6 +3781,7 @@
     state.lastPlaySeat = seat;
     state.passCount = 0;
     state.lastPlaysBySeat[seat] = { type: 'PLAY', play };
+    recordDanzeroAction(seat, play);
 
     if (play.bombTier > 0) Sound.bomb();
     else Sound.play();
@@ -3783,6 +3808,7 @@
   function executePass(seat, thought) {
     state.cachedHints = [];
     state.hintIndex = 0;
+    recordDanzeroAction(seat, null);
     if (state.tracker && state.tracker.recordPass && state.currentPlay) {
       state.tracker.recordPass(seat, state.currentPlay);
     }
@@ -3952,6 +3978,85 @@
   }
 
   let isHubPaused = false;
+  /* =========================================================================
+   * 10b. DANZERO (reinforcement learning) AI BRIDGE
+   * The shipped AI is the DanZero Q-network; the rule engine above is only a
+   * fallback for the case where the weights/model fail to load.
+   * ========================================================================= */
+  const DANZERO_LOG = { warned: false, exceptions: 0, rejected: 0 };
+
+  /** Append one action to the DanZero trace (reference implementation format). */
+  function recordDanzeroAction(seat, play) {
+    if (!Array.isArray(state.dzTrace)) state.dzTrace = [];
+    if (!play) {
+      state.dzTrace.push([seat, ['PASS', 'PASS', 'PASS']]);
+      return;
+    }
+    try {
+      state.dzTrace.push([seat, DanzeroAI.playToAction(play)]);
+    } catch (e) {
+      state.dzTrace.push([seat, ['PASS', 'PASS', 'PASS']]);
+    }
+  }
+
+  /** Decode the fp16 weights on first use (once per page load). */
+  function danzeroReady() {
+    if (typeof DanzeroAI === 'undefined') return false;
+    try {
+      if (!DanzeroAI.Net.isReady()) DanzeroAI.loadWeights();
+      return DanzeroAI.Net.isReady();
+    } catch (e) {
+      if (!DANZERO_LOG.warned) {
+        console.error('[DanZero] 权重加载失败，回退规则 AI', e);
+        DANZERO_LOG.warned = true;
+      }
+      return false;
+    }
+  }
+
+  function decideDanzeroMove(gameState, seat) {
+    const isLead = !gameState.currentPlay || gameState.lastPlaySeat === seat;
+    const d = DanzeroAI.decide({
+      seat,
+      hand: gameState.hands[seat],
+      levelRank: gameState.levelRank,
+      ourLevel: gameState.ourLevel,
+      oppLevel: gameState.oppLevel,
+      playTeam: gameState.defendingTeam,
+      numCardsLeft: gameState.hands.map(h => h.length),
+      trace: gameState.dzTrace || [],
+      target: isLead ? null : gameState.currentPlay,
+      lastPlaySeat: gameState.lastPlaySeat,
+      observerState: gameState.dzObservers ? gameState.dzObservers[seat] : null,
+      tier: gameState.skills[seat] || 4,
+      rng: Math.random
+    });
+    if (gameState.dzObservers) gameState.dzObservers[seat] = d.observerState;
+    if (d.debug && d.debug.rejected) DANZERO_LOG.rejected += d.debug.rejected;
+    if (isLead && !d.play) throw new Error('DanZero returned PASS while leading');
+    return d;
+  }
+
+  /** AI entry point: DanZero, with the legacy rule AI as a safety net. */
+  function decideAIMoveSmart(gameState, seat) {
+    if (danzeroReady()) {
+      try {
+        const r = decideDanzeroMove(gameState, seat);
+        if (gameState.dzStats) gameState.dzStats.decisions++;
+        return { play: r.play, thought: r.thought };
+      } catch (e) {
+        DANZERO_LOG.exceptions++;
+        if (gameState.dzStats) gameState.dzStats.fallbacks++;
+        if (!DANZERO_LOG.warned) {
+          console.error('[DanZero] 决策异常，回退规则 AI', e);
+          DANZERO_LOG.warned = true;
+        }
+      }
+    }
+    // fallback only - the rule-based engine (see docs/DANZERO_INTEGRATION_PLAN.md)
+    return decideAIMove(gameState, seat);
+  }
+
   function scheduleNextTurn() {
     clearAITimer();
     if (isHubPaused) return;
@@ -3962,7 +4067,7 @@
     if (isLanHost() && state.turn === 2) return; // Wait for LAN teammate (Seat 2)
 
     const seat = state.turn;
-    const decision = decideAIMove(state, seat);
+    const decision = decideAIMoveSmart(state, seat);
     const delay = getAIDelay(!decision.play, decision.play && decision.play.bombTier > 0);
 
     state.aiTimer = setTimeout(() => {

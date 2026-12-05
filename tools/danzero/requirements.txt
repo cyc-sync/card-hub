@@ -1,0 +1,6 @@
+# Python 3.9+ ; used only by the offline weight export / golden-sample tools.
+# The reference implementation is vendored under
+#   tools/danzero/vendor/rlcard-guandan  (git clone https://github.com/Choysang/rlcard-guandan)
+numpy>=1.24
+rlcard>=1.2.0        # golden-sample dumping only (the env wrapper)
+torch>=2.0           # golden-sample dumping only (Q values from the reference model)

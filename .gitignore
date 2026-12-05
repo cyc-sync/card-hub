@@ -2,3 +2,8 @@ dist/
 node_modules/
 .DS_Store
 Thumbs.db
+
+# DanZero build inputs / outputs (regenerate with tools/danzero/*.py)
+tools/danzero/vendor/
+tools/danzero/out/
+__pycache__/
