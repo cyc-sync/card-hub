@@ -62,7 +62,7 @@ function parseArgs(argv) {
 }
 
 function tierValue(v) {
-  if (v === 'legacy') return 'legacy';
+  if (v === 'legacy' || v === 'v12' || v === 'dz4') return v === 'dz4' ? 'v12' : v;
   if (TIER_ARG[v]) return TIER_ARG[v];
   const n = Number(v);
   if (n >= 1 && n <= 4) return n;
@@ -159,7 +159,7 @@ function playDeal(dealSeed, level, tiers, rng) {
   let passCount = 0;
   const finishOrder = [];
 
-  const stats = { decisions: 0, ms: 0, rejected: 0, fallbacks: 0 };
+  const stats = { decisions: 0, ms: 0, rejected: 0, fallbacks: 0, candidates: 0, teammateBombs: 0, endgameTriggers: 0 };
   let guard = 0;
 
   const roundOver = () => {
@@ -208,6 +208,8 @@ function playDeal(dealSeed, level, tiers, rng) {
       decision.action = decision.play ? AI.playToAction(decision.play, level) : Actions.passAction();
     } else {
       const numCardsLeft = hands.map((h) => h.length);
+      const isV12 = tier === 'v12';
+      const numericTier = isV12 ? 4 : tier;
       decision = AI.decide({
         seat: turn,
         hand,
@@ -220,13 +222,19 @@ function playDeal(dealSeed, level, tiers, rng) {
         target: currentPlay,
         lastPlaySeat,
         observerState: observers[turn],
-        tier,
+        tier: numericTier,
         tierOverride,
+        v14: !isV12,
         rng
       });
       observers[turn] = decision.observerState;
-      if (decision.debug && decision.debug.rejected) stats.rejected += decision.debug.rejected;
-      if (decision.debug && decision.debug.noCandidates) stats.fallbacks++;
+      if (decision.debug) {
+        if (decision.debug.rejected) stats.rejected += decision.debug.rejected;
+        if (decision.debug.noCandidates) stats.fallbacks++;
+        if (decision.debug.candidates) stats.candidates += decision.debug.candidates;
+        if (decision.debug.teammateBomb) stats.teammateBombs++;
+        if (decision.debug.endgame) stats.endgameTriggers++;
+      }
     }
     stats.ms += Date.now() - stepStart;
     stats.decisions++;
@@ -314,6 +322,9 @@ function main() {
   let steps = 0;
   let rejected = 0;
   let fallbacks = 0;
+  let totalCandidates = 0;
+  let teammateBombs = 0;
+  let endgameTriggers = 0;
   const t0 = Date.now();
 
   for (let g = 0; g < games; g++) {
@@ -325,9 +336,9 @@ function main() {
     for (let s = 0; s < 4; s++) {
       const isA = (teamOf(s) === 0) === teamAIsEven;
       const tier = isA ? tierA : tierB;
-      const base = tier === 'legacy' ? null : (AI.DANZERO_TIERS[tier] || AI.DANZERO_TIERS[4]);
+      const base = (tier === 'legacy' || tier === 'v12') ? null : (AI.DANZERO_TIERS[tier] || AI.DANZERO_TIERS[4]);
       const ov = isA ? aOverride : bOverride;
-      tiers[s] = (tier === 'legacy' || !ov) ? tier : { tier, override: Object.assign({}, base, ov) };
+      tiers[s] = (tier === 'legacy' || tier === 'v12' || !ov) ? tier : { tier, override: Object.assign({}, base, ov) };
     }
     const res = playDeal(seed, args.level, tiers, rng);
     const aTeam = teamAIsEven ? 0 : 1;
@@ -336,12 +347,16 @@ function main() {
     steps += res.stats.decisions;
     rejected += res.stats.rejected;
     fallbacks += res.stats.fallbacks;
+    totalCandidates += res.stats.candidates;
+    teammateBombs += res.stats.teammateBombs;
+    endgameTriggers += res.stats.endgameTriggers;
     samples.push(won ? 1 : 0);
   }
 
   const elapsed = Date.now() - t0;
   const rate = wins / games;
   const [lo, hi] = wilson(rate, games);
+  const rejectedRate = totalCandidates > 0 ? +((rejected / totalCandidates) * 100).toFixed(3) : 0;
   const out = {
     a: tierA,
     b: tierB,
@@ -354,6 +369,10 @@ function main() {
     avgStepMs: +(elapsed / Math.max(1, steps)).toFixed(2),
     dealMs: +(elapsed / Math.max(1, games)).toFixed(1),
     rejectedCandidates: rejected,
+    totalCandidates,
+    rejectedRate,
+    teammateBombs,
+    endgameTriggers,
     noCandidateFallbacks: fallbacks,
     level: args.level,
     seed: args.seed
@@ -363,12 +382,14 @@ function main() {
     console.log(JSON.stringify(out));
   } else {
     console.log(`arena: tier ${tierA} (team A) vs tier ${tierB} (team B)`);
-    console.log(`  games       : ${games}`);
-    console.log(`  team A wins : ${wins}/${games} = ${out.winRate}%  (95% CI ${out.ci95[0]}%..${out.ci95[1]}%)`);
-    console.log(`  decisions   : ${steps}`);
-    console.log(`  avg step    : ${out.avgStepMs} ms   (deal ${out.dealMs} ms)`);
-    console.log(`  rejected    : ${rejected} candidates removed by the rule check`);
-    console.log(`  fallbacks   : ${fallbacks}`);
+    console.log(`  games           : ${games}`);
+    console.log(`  team A wins     : ${wins}/${games} = ${out.winRate}%  (95% CI ${out.ci95[0]}%..${out.ci95[1]}%)`);
+    console.log(`  decisions       : ${steps}`);
+    console.log(`  avg step        : ${out.avgStepMs} ms   (deal ${out.dealMs} ms)`);
+    console.log(`  rejected        : ${rejected}/${totalCandidates} (${rejectedRate}%)`);
+    console.log(`  teammate bombs  : ${teammateBombs}`);
+    console.log(`  endgame hits    : ${endgameTriggers}`);
+    console.log(`  fallbacks       : ${fallbacks}`);
   }
 }
 

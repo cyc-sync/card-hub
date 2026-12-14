@@ -1,4 +1,4 @@
-const CACHE_NAME = 'offline-card-hub-pwa-v12';
+const CACHE_NAME = 'offline-card-hub-pwa-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const ASSETS = [
   './shared/danzero-net.js',
   './shared/guandan-actions.js',
   './shared/danzero-encoder.js',
+  './shared/guandan-endgame.js',
   './shared/danzero-ai.js'
 ];
 

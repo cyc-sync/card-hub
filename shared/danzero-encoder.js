@@ -195,6 +195,7 @@
       this.countA = 0;
       this.countASelf = 0;
       this.countAOppo = 0;
+      this.lastTraceLen = 0;
     }
 
     /** Serializable snapshot (used by save / undo). */
@@ -211,7 +212,8 @@
         oppoList: this.oppoList,
         countA: this.countA,
         countASelf: this.countASelf,
-        countAOppo: this.countAOppo
+        countAOppo: this.countAOppo,
+        lastTraceLen: this.lastTraceLen
       };
     }
 
@@ -233,6 +235,7 @@
       o.countA = obj.countA;
       o.countASelf = obj.countASelf;
       o.countAOppo = obj.countAOppo;
+      o.lastTraceLen = typeof obj.lastTraceLen === 'number' ? obj.lastTraceLen : 0;
       return o;
     }
 
@@ -242,6 +245,17 @@
      */
     observe(message) {
       const mypos = this.seat;
+      const traceLen = Array.isArray(message.trace) ? message.trace.length : 0;
+      if (!this.begin && traceLen === this.lastTraceLen) {
+        this.remaining = {
+          0: message.num_cards_left[0],
+          1: message.num_cards_left[1],
+          2: message.num_cards_left[2],
+          3: message.num_cards_left[3]
+        };
+        return this;
+      }
+
       if (this.begin) {
         this.begin = false;
         const initHand = card2num(message.handCards);
@@ -264,7 +278,7 @@
       // their final action still counts. (The reference code appends without
       // de-duplicating; kept literal on purpose.)
       for (const actPair of trace) {
-        if (message.num_cards_left[actPair[0]] === 0) {
+        if (message.num_cards_left[actPair[0]] === 0 && !this.over.includes(actPair[0])) {
           this.over.push(actPair[0]);
         }
       }
@@ -339,6 +353,7 @@
         2: message.num_cards_left[2],
         3: message.num_cards_left[3]
       };
+      this.lastTraceLen = traceLen;
       return this;
     }
 

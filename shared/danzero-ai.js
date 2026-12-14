@@ -15,18 +15,21 @@
 */
 ((root, factory) => {
   if (typeof module === 'object' && module.exports) {
+    let endgameMod = null;
+    try { endgameMod = require('./guandan-endgame.js'); } catch (_) {}
     module.exports = factory(
       require('./guandan-engine.js'),
       require('./danzero-encoder.js'),
       require('./guandan-actions.js'),
-      require('./danzero-net.js')
+      require('./danzero-net.js'),
+      endgameMod
     );
   } else {
     root.DanzeroAI = factory(
-      root.GuandanEngine, root.DanzeroEncoder, root.GuandanActions, root.DanzeroNet);
+      root.GuandanEngine, root.DanzeroEncoder, root.GuandanActions, root.DanzeroNet, root.GuandanEndgame || null);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this,
-  (Engine, Encoder, Actions, Net) => {
+  (Engine, Encoder, Actions, Net, Endgame) => {
     'use strict';
 
     const RANK_CHAR = {
@@ -54,12 +57,12 @@
       // Tier strength comes from the combination, not from tau alone: a wide
       // top-K plus a big epsilon mistake rate is what makes 新手 weaker than
       // 普通 even though 新手 uses the lower temperature.
-      1: { name: '新手', tau: 0.10, topK: 8, epsilon: 0.25, winRate: 0.1475 },
-      2: { name: '普通', tau: 0.12, topK: 5, epsilon: 0.10, winRate: 0.3125 },
-      3: { name: '老手', tau: 0.08, topK: 3, epsilon: 0.03, winRate: 0.4075 },
+      1: { name: '新手', tau: 0.16, topK: 6, epsilon: 0.15, winRate: 0.195 },
+      2: { name: '普通', tau: 0.12, topK: 5, epsilon: 0.10, winRate: 0.2875 },
+      3: { name: '老手', tau: 0.11, topK: 3, epsilon: 0.03, winRate: 0.4025 },
       4: { name: '大师', tau: 0, topK: 1, epsilon: 0, winRate: 0.5 }
     };
-    // Measured 2026-12-05 with scripts/calibrate.mjs (see the table in README).
+    // Measured 2026-12-14 (v14 hybrid) with scripts/calibrate.mjs (see the table in README).
     const CALIBRATION_NOTE = 'calibrated 2026-12-05, 400 deals per tier vs master';
 
     /** Engine card -> DanZero card string. */
@@ -169,6 +172,74 @@
       return top[top.length - 1];
     }
 
+    /**
+     * v14 non-master action selection:
+     * 1) Deduplicate equivalent combos by (type, power, len), keeping highest-Q variant.
+     * 2) Top-K truncation + safe-pool epsilon sampling + temperature softmax.
+     */
+    function chooseIndexV14(q, pool, playByIdx, ctx, cfg, rng) {
+      cfg = cfg || DANZERO_TIERS[4];
+      let best = pool[0];
+      for (const i of pool) if (q[i] > q[best]) best = i;
+      if (cfg.topK <= 1 || pool.length === 1) return best;
+
+      // 1) Deduplicate equivalent combos, keeping highest-Q index per signature
+      const bestBySig = new Map();
+      for (const i of pool) {
+        const p = playByIdx[i];
+        const sig = p ? `${p.type}|${p.power}|${p.cards.length}` : 'PASS';
+        const prev = bestBySig.get(sig);
+        if (prev === undefined || q[i] > q[prev]) {
+          bestBySig.set(sig, i);
+        }
+      }
+      const deduped = Array.from(bestBySig.values()).sort((a, b) => q[b] - q[a]);
+      const top = deduped.slice(0, Math.min(cfg.topK, deduped.length));
+      if (top.length === 1) return top[0];
+
+      // 2) Epsilon branch with safe-pool filtering
+      if (cfg.epsilon > 0 && rng() < cfg.epsilon) {
+        const { hand, levelRank, target, teammateLeading } = ctx;
+        const hasNonBombSingle = !teammateLeading && target && target.type === 'SINGLE' && target.power <= 9
+          && top.some((j) => {
+            const p = playByIdx[j];
+            return p && p.type === 'SINGLE' && p.bombTier === 0;
+          });
+
+        const safePool = top.filter((j) => {
+          const p = playByIdx[j];
+          // Exclude bombing teammate unless 1-shot win
+          if (teammateLeading && p && p.bombTier > 0 && p.cards.length < hand.length) return false;
+          // Exclude empty lead bomb unless remainder clears in 1 play
+          if (!target && p && p.bombTier > 0) {
+            const rem = Endgame
+              ? Endgame.removeCards(hand, p.cards)
+              : hand.filter((c) => !p.cards.some((pc) => pc.id !== undefined ? pc.id === c.id : (pc.rank === c.rank && pc.suit === c.suit)));
+            if (!Engine.analyzePlay(rem, levelRank)) return false;
+          }
+          // Exclude epsilon-PASS against opponent's small single (<= 9) when a non-bomb single can beat it
+          if (hasNonBombSingle && !p) return false;
+          return true;
+        });
+
+        if (safePool.length > 0) {
+          return safePool[Math.floor(rng() * safePool.length)];
+        }
+      }
+
+      // 3) Temperature softmax over deduplicated top-K
+      const maxQ = q[top[0]];
+      const weights = top.map((i) => Math.exp((q[i] - maxQ) / Math.max(cfg.tau, 1e-6)));
+      let sum = 0;
+      for (const w of weights) sum += w;
+      let r = rng() * sum;
+      for (let i = 0; i < top.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return top[i];
+      }
+      return top[top.length - 1];
+    }
+
     function makeThought(ctx) {
       const { play, tier, maxQ, remainAfter, teammateLeading } = ctx;
       if (play) {
@@ -259,11 +330,10 @@
         }
       }
 
-      const enc = observer.encode(msg);
-      const q = Net.scoreActions(enc.state513, enc.actions54);
-
       // ---- legality double check against this project's rules ----
       const pool = [];
+      const playByIdx = new Array(actionList.length).fill(null);
+      const legalPlays = [];
       let rejected = 0;
       for (let i = 0; i < actionList.length; i++) {
         const action = actionList[i];
@@ -275,6 +345,8 @@
         const mapped = actionToPlay(action, p.hand, levelRank);
         if (!mapped.play) { rejected++; continue; }
         if (p.target && !Engine.canBeat(mapped.play, p.target)) { rejected++; continue; }
+        playByIdx[i] = mapped.play;
+        legalPlays.push({ idx: i, play: mapped.play });
         pool.push(i);
       }
 
@@ -284,34 +356,76 @@
         if (p.target) {
           return {
             play: null, thought: '', observerState, action: Actions.passAction(),
-            debug: { pass: true, q, rejected, noCandidates: true }
+            debug: { pass: true, rejected, noCandidates: true }
           };
         }
         const mapped = actionToPlay(actionList[0], p.hand, levelRank);
         return {
           play: mapped.play || null, thought: '', observerState, action: actionList[0],
-          debug: { q, rejected, forced: true }
+          debug: { rejected, forced: true }
         };
       }
 
+      const useV14 = p.v14 !== false;
+
+      // ---- v14: one-shot win (all tiers) + Master endgame search ----
+      if (useV14 && Endgame) {
+        const eg = Endgame.findEndgameMove({
+          hand: p.hand,
+          legalPlays,
+          unseen54: observer.otherLeftHands,
+          levelRank,
+          target: p.target,
+          tier
+        });
+        if (eg) {
+          return {
+            play: eg.play,
+            thought: eg.thought,
+            observerState,
+            action: actionList[eg.idx],
+            debug: { chosenIdx: eg.idx, rejected, candidates: actionList.length, endgame: eg.kind, teammateBomb: false }
+          };
+        }
+      }
+
+      const enc = observer.encode(msg);
+      const q = Net.scoreActions(enc.state513, enc.actions54);
+
+      let effectivePool = pool;
+      if (useV14 && tier === 4 && teammateLeading && p.target) {
+        const nonBombPool = pool.filter((i) => !playByIdx[i] || playByIdx[i].bombTier === 0);
+        if (nonBombPool.length > 0) effectivePool = nonBombPool;
+      }
+
       const cfg = p.tierOverride || DANZERO_TIERS[tier] || DANZERO_TIERS[4];
-      const chosenIdx = chooseIndex(q, pool, cfg, rng);
+      const chosenIdx = (useV14 && cfg.topK > 1)
+        ? chooseIndexV14(q, effectivePool, playByIdx, { hand: p.hand, levelRank, target: p.target, teammateLeading }, cfg, rng)
+        : chooseIndex(q, effectivePool, cfg, rng);
       const action = actionList[chosenIdx];
       let maxQ = -Infinity;
-      for (const i of pool) if (q[i] > maxQ) maxQ = q[i];
+      for (const i of effectivePool) if (q[i] > maxQ) maxQ = q[i];
 
       if (action[0] === 'PASS') {
         const thought = makeThought({ play: null, tier, maxQ, remainAfter: p.hand.length, teammateLeading });
-        return { play: null, thought, observerState, action, debug: { q, chosenIdx, rejected, maxQ } };
+        return { play: null, thought, observerState, action, debug: { q, chosenIdx, rejected, maxQ, candidates: actionList.length, endgame: null, teammateBomb: false } };
       }
-      const mapped = actionToPlay(action, p.hand, levelRank);
-      const remainAfter = p.hand.length - mapped.play.cards.length;
+      const chosenPlay = playByIdx[chosenIdx] || actionToPlay(action, p.hand, levelRank).play;
+      const remainAfter = p.hand.length - chosenPlay.cards.length;
       return {
-        play: mapped.play,
-        thought: makeThought({ play: mapped.play, tier, maxQ, remainAfter, teammateLeading }),
+        play: chosenPlay,
+        thought: makeThought({ play: chosenPlay, tier, maxQ, remainAfter, teammateLeading }),
         observerState,
         action,
-        debug: { q, chosenIdx, rejected, maxQ, candidates: actionList.length }
+        debug: {
+          q,
+          chosenIdx,
+          rejected,
+          maxQ,
+          candidates: actionList.length,
+          endgame: null,
+          teammateBomb: !!(teammateLeading && chosenPlay && chosenPlay.bombTier > 0)
+        }
       };
     }
 
