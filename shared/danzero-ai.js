@@ -376,7 +376,8 @@
           unseen54: observer.otherLeftHands,
           levelRank,
           target: p.target,
-          tier
+          tier,
+          teammateLeading
         });
         if (eg) {
           return {
@@ -384,7 +385,13 @@
             thought: eg.thought,
             observerState,
             action: actionList[eg.idx],
-            debug: { chosenIdx: eg.idx, rejected, candidates: actionList.length, endgame: eg.kind, teammateBomb: false }
+            debug: {
+              chosenIdx: eg.idx,
+              rejected,
+              candidates: actionList.length,
+              endgame: eg.kind,
+              teammateBomb: !!(teammateLeading && eg.play && eg.play.bombTier > 0)
+            }
           };
         }
       }

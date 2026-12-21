@@ -92,8 +92,8 @@
   /**
    * Build unseen-card statistics from DanZero's 54-dim otherLeftHands array.
    *
-   * unseen54 layout:
-   *   index 0..51  = rankIdx*4 + suitIdx  (rankIdx 0..12 for ranks 2..14, suitIdx 0..3 for H,S,C,D)
+   * unseen54 layout (matches DanzeroEncoder.CardToNum / DanzeroObserver.otherLeftHands):
+   *   index 0..51  = suitIdx*13 + rankIdx  (suitIdx 0..3 for H,S,C,D; rankIdx 0..12 for ranks 2..14)
    *   index 52     = small joker (rank 15)
    *   index 53     = big joker  (rank 16)
    *
@@ -108,11 +108,11 @@
       suitRankCounts.push(new Array(13).fill(0));
     }
 
-    // Populate rankCount and suitRankCounts from unseen54
-    for (let rIdx = 0; rIdx < 13; rIdx++) {
-      const rank = rIdx + 2;
-      for (let sIdx = 0; sIdx < 4; sIdx++) {
-        const idx = rIdx * 4 + sIdx;
+    // Populate rankCount and suitRankCounts from unseen54 (suit-major)
+    for (let sIdx = 0; sIdx < 4; sIdx++) {
+      for (let rIdx = 0; rIdx < 13; rIdx++) {
+        const rank = rIdx + 2;
+        const idx = sIdx * 13 + rIdx;
         const count = Math.max(0, unseen54[idx] | 0);
         rankCount[rank] += count;
         suitRankCounts[sIdx][rIdx] = count;
@@ -121,9 +121,15 @@
     rankCount[15] = Math.max(0, unseen54[52] | 0);
     rankCount[16] = Math.max(0, unseen54[53] | 0);
 
-    // Wildcard count: unseen heart level card
-    const wildIdx = (levelRank - 2) * 4 + 0;
-    const wildCount = Math.max(0, unseen54[wildIdx] | 0);
+    // Wildcard count: unseen heart level card (Hearts is sIdx = 0)
+    const wildRankIdx = levelRank - 2;
+    const wildCount = (wildRankIdx >= 0 && wildRankIdx < 13)
+      ? Math.max(0, unseen54[wildRankIdx] | 0)
+      : 0;
+    // Exclude Heart wildcards from natural sequence counts so wildCount is not double-counted
+    if (wildRankIdx >= 0 && wildRankIdx < 13) {
+      suitRankCounts[0][wildRankIdx] = 0;
+    }
 
     // Compute maxBombTier
     let maxBombTier = 0;
@@ -158,7 +164,7 @@
    * Determine whether a play is a "boss" play (cannot be beaten by any opponent).
    */
   function isBossPlay(play, unseen54, levelRank) {
-    if (!play) return false;
+    if (!play || typeof play !== 'object' || typeof play.bombTier !== 'number') return false;
 
     const stats = buildUnseenStats(unseen54, levelRank);
 
@@ -240,11 +246,9 @@
         }
       }
 
-      // TUBE and PLATE are sequence-based; similar to STRAIGHT check
+      // TUBE and PLATE sequence dominance is not yet modeled; fail conservative
       if (play.type === 'TUBE' || play.type === 'PLATE') {
-        // These are 6-card sequences (3 pairs or 2 triples)
-        // Simplified: check if any higher consecutive triple/pair sequence exists
-        // For now, if no higher bomb exists and we passed the above checks, it's boss
+        return false;
       }
     }
 
@@ -313,6 +317,7 @@
     levelRank,
     target,
     tier,
+    teammateLeading = false,
     maxHandLead = 15,
     maxHand3 = 13,
     maxHandRespond = 12
@@ -371,6 +376,7 @@
 
       for (const { idx, play } of legalPlays) {
         if (play.cards.length >= hand.length) continue;
+        if (teammateLeading && play.bombTier > 0) continue;
 
         const rem = removeCards(hand, play.cards);
         const remPlay = Engine.analyzePlay ? Engine.analyzePlay(rem, levelRank) : null;

@@ -7,3 +7,6 @@ Thumbs.db
 tools/danzero/vendor/
 tools/danzero/out/
 __pycache__/
+
+# Google Drive shortcut stubs
+*.gdoc
