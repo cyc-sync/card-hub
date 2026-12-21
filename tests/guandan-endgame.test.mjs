@@ -7,9 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(import.meta.dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const Engine = require(path.join(ROOT, 'shared/guandan-engine.js'));
 const Actions = require(path.join(ROOT, 'shared/guandan-actions.js'));
 const Encoder = require(path.join(ROOT, 'shared/danzero-encoder.js'));
@@ -176,20 +177,31 @@ test('observer.over deduplicates seats with num_cards_left === 0 across multiple
 // ──────────────────────────────────────────────────────────────────────
 
 test('isBossPlay: TIANWANG is always boss', () => {
+  const tianwang = Engine.analyzePlay([
+    mk(1, 15, 'J'), mk(2, 15, 'J'), mk(3, 16, 'J'), mk(4, 16, 'J')
+  ], 2);
   const unseen54 = new Int8Array(54); // no unseen cards
-  const result = Endgame.isBossPlay('TIANWANG', 0, unseen54, 2);
+  const result = Endgame.isBossPlay(tianwang, unseen54, 2);
   assert.equal(result, true, 'TIANWANG must always be boss');
 });
 
-test('isBossPlay: SINGLE Big Joker is boss when maxBombTier === 0 and no Big Joker unseen', () => {
-  // Build unseen54 with no big joker (index 53 = 0) and no 4-of-a-kind
-  const unseen54 = new Int8Array(54);
-  // Put some small cards as unseen but no big joker, no 4-of-a-kind
-  unseen54[0] = 1; // one H2 unseen
-  unseen54[4] = 1; // one H3 unseen
-  unseen54[8] = 1; // one H4 unseen
+test('isBossPlay: rejects malformed string arguments', () => {
+  const allJokers = new Int8Array(54);
+  allJokers[52] = 2;
+  allJokers[53] = 2;
+  assert.equal(Endgame.isBossPlay('Single', 16, allJokers, 2), false,
+    'malformed non-object play must return false');
+});
 
-  const result = Endgame.isBossPlay('Single', 16, unseen54, 2);
+test('isBossPlay: SINGLE Big Joker is boss when maxBombTier === 0 and no Big Joker unseen', () => {
+  const bigJoker = Engine.analyzePlay([mk(1, 16, 'J')], 2);
+  // Suit-major indices (matching DanzeroEncoder.CardToNum): H2=0, H3=1, H4=2
+  const unseen54 = new Int8Array(54);
+  unseen54[Encoder.CardToNum.H2] = 1;
+  unseen54[Encoder.CardToNum.H3] = 1;
+  unseen54[Encoder.CardToNum.H4] = 1;
+
+  const result = Endgame.isBossPlay(bigJoker, unseen54, 2);
   assert.equal(result, true,
     'Big Joker single is boss when maxBombTier=0 and no unseen Big Joker');
 });
@@ -207,11 +219,11 @@ test('isBossPlay: SINGLE Big Joker is NOT boss when unseen Big Joker exists', ()
 test('isBossPlay: SINGLE Big Joker is NOT boss when opponents can form a 4-bomb', () => {
   const bigJoker = Engine.analyzePlay([mk(1, 16, 'J')], 2);
   const unseen54 = new Int8Array(54);
-  // 4 of rank 5 (rankIdx=3): indices 3*4+0..3 = 12,13,14,15
-  unseen54[12] = 1;
-  unseen54[13] = 1;
-  unseen54[14] = 1;
-  unseen54[15] = 1;
+  // 4 of rank 5 in suit-major layout (CardToNum)
+  unseen54[Encoder.CardToNum.H5] = 1;
+  unseen54[Encoder.CardToNum.S5] = 1;
+  unseen54[Encoder.CardToNum.C5] = 1;
+  unseen54[Encoder.CardToNum.D5] = 1;
 
   const result = Endgame.isBossPlay(bigJoker, unseen54, 2);
   assert.equal(result, false,
@@ -522,4 +534,75 @@ test('AI: non-master tier 1 with epsilon 1 never picks PASS when responding to s
     assert.ok(decision.play.cards[0].rank > 4,
       `seed ${seed}: played card rank ${decision.play.cards[0].rank} must beat rank 4`);
   }
+});
+
+test('buildUnseenStats: reads DanzeroObserver.otherLeftHands in suit-major layout', () => {
+  const obs = new Encoder.DanzeroObserver(0);
+  obs.begin = false;
+  obs.otherLeftHands.fill(0);
+  obs.otherLeftHands[Encoder.CardToNum.SA] = 2;
+  const stats = Endgame.buildUnseenStats(obs.otherLeftHands, 3);
+  assert.equal(stats.rankCount[14], 2, 'must see 2 unseen Aces');
+  assert.equal(stats.rankCount[8], 0, 'must not fabricate phantom 8s from suit-major index');
+
+  const pairK = Engine.analyzePlay([mk(1, 13, 'S'), mk(2, 13, 'D')], 2);
+  assert.equal(Endgame.isDominantPlay(pairK, obs.otherLeftHands, 2), false,
+    'Pair K is not dominant when 2x SA are unseen');
+
+  obs.otherLeftHands.fill(0);
+  obs.otherLeftHands[Encoder.CardToNum.H3] = 2;
+  const wildStats = Endgame.buildUnseenStats(obs.otherLeftHands, 3);
+  assert.equal(wildStats.wildCount, 2, 'must see 2 unseen Heart level-3 wildcards');
+});
+
+test('buildUnseenStats: does not double-count Heart wildcard in Straight Flush detection', () => {
+  const unseen54 = new Int8Array(54);
+  unseen54[Encoder.CardToNum.H3] = 1;
+  unseen54[Encoder.CardToNum.H4] = 1;
+  unseen54[Encoder.CardToNum.H5] = 1; // level-5 wildcard
+  unseen54[Encoder.CardToNum.H6] = 1;
+  const stats = Endgame.buildUnseenStats(unseen54, 5);
+  assert.equal(stats.maxBombTier, 0, '4 unseen cards cannot form a 5-card Straight Flush');
+});
+
+test('isBossPlay: TUBE returns false conservatively when sequence check is unimplemented', () => {
+  const lowTube = Engine.analyzePlay([
+    mk(1, 3, 'S'), mk(2, 3, 'D'),
+    mk(3, 4, 'S'), mk(4, 4, 'D'),
+    mk(5, 5, 'S'), mk(6, 5, 'D')
+  ], 2);
+  const unseen54 = new Int8Array(54);
+  unseen54[Encoder.CardToNum.SQ] = 1; unseen54[Encoder.CardToNum.DQ] = 1;
+  unseen54[Encoder.CardToNum.SK] = 1; unseen54[Encoder.CardToNum.DK] = 1;
+  unseen54[Encoder.CardToNum.SA] = 1; unseen54[Encoder.CardToNum.DA] = 1;
+  assert.equal(Endgame.isBossPlay(lowTube, unseen54, 2), false,
+    'low TUBE must not falsely claim boss status');
+});
+
+test('AI: two-hand-respond never bombs teammate leading with Single A', () => {
+  AI.loadWeights();
+  const hand = [
+    mk(1, 2, 'S'), mk(2, 3, 'S'), mk(3, 4, 'S'),
+    mk(4, 5, 'S'), mk(5, 6, 'S'), mk(6, 3, 'C')
+  ];
+  const targetA = Engine.analyzePlay([mk(99, 14, 'D')], 2);
+  const decision = AI.decide({
+    seat: 0,
+    hand,
+    levelRank: 2,
+    ourLevel: 2,
+    oppLevel: 2,
+    playTeam: 0,
+    numCardsLeft: [6, 10, 8, 10],
+    trace: [[2, ['Single', 'A', ['DA']]]],
+    target: targetA,
+    lastPlaySeat: 2,
+    observerState: null,
+    tier: 4,
+    v14: true,
+    rng: makeRng(11)
+  });
+  const isBomb = !!(decision.play && decision.play.bombTier > 0);
+  assert.equal(isBomb, false, 'two-hand-respond must not bomb teammate');
+  assert.equal(decision.debug.teammateBomb, false);
 });
