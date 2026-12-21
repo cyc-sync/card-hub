@@ -17,9 +17,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(import.meta.dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const Encoder = require(path.join(ROOT, 'shared/danzero-encoder.js'));
 const Net = require(path.join(ROOT, 'shared/danzero-net.js'));
 const Actions = require(path.join(ROOT, 'shared/guandan-actions.js'));
